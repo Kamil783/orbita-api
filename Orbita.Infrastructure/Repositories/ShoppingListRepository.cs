@@ -44,6 +44,7 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
 
         entity.Name = list.Name;
         entity.Pinned = list.Pinned;
+        entity.IsFromBalance = list.IsFromBalance;
         await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }

@@ -6,7 +6,6 @@ using Orbita.Domain.Entities;
 using Orbita.Domain.Enums;
 using Orbita.Domain.ValueObjects;
 using System.Globalization;
-using System.Transactions;
 
 namespace Orbita.Application.Services;
 
@@ -27,12 +26,7 @@ public class FinanceService(
     public async Task<Result<FinanceBalance>> GetBalanceAsync(Guid userId, CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var balance = await balanceRepository.GetAsync(teamId, ct);
-        if (balance is null)
-        {
-            balance = FinanceBalance.Create(new TeamId(teamId));
-            balance = await balanceRepository.CreateAsync(balance, ct);
-        }
+        var balance = await balanceRepository.EnsureAsync(teamId, ct);
 
         return Result<FinanceBalance>.Ok(balance);
     }
@@ -40,12 +34,7 @@ public class FinanceService(
     public async Task<Result<FinanceBalance>> GetPreviousMonthBalanceAsync(Guid userId, CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var balance = await balanceRepository.GetAsync(teamId, ct);
-        if (balance is null)
-        {
-            balance = FinanceBalance.Create(new TeamId(teamId));
-            balance = await balanceRepository.CreateAsync(balance, ct);
-        }
+        var balance = await balanceRepository.EnsureAsync(teamId, ct);
 
         return Result<FinanceBalance>.Ok(balance);
     }
@@ -53,15 +42,11 @@ public class FinanceService(
     public async Task<Result<FinanceBalance>> AdjustBalanceAsync(Guid userId, long amount, CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var balance = await balanceRepository.GetAsync(teamId, ct);
-        if (balance is null)
-        {
-            balance = FinanceBalance.Create(new TeamId(teamId));
-            balance = await balanceRepository.CreateAsync(balance, ct);
-        }
+        await balanceRepository.EnsureAsync(teamId, ct);
 
-        balance.Adjust(amount);
-        var updated = await balanceRepository.UpdateAsync(balance, ct);
+        var updated = await balanceRepository.AdjustAsync(teamId, amount, ct);
+        if (updated is null)
+            return Result<FinanceBalance>.Conflict("Balance not found.");
 
         return Result<FinanceBalance>.Ok(updated);
     }
@@ -146,54 +131,48 @@ public class FinanceService(
            ? DateTime.SpecifyKind(createdAt.Value, DateTimeKind.Utc)
            : DateTime.UtcNow;
 
-        FinanceCategoryId? financeCategoryId = null;
+        FinanceCategory? category = null;
         if (categoryId.HasValue)
         {
-            var category = await categoryRepository.GetAsync(categoryId.Value, ct);
+            category = await categoryRepository.GetAsync(categoryId.Value, ct);
             if (category is null)
                 return Result<FinanceTransaction>.NotFound("Category not found.");
-
-            financeCategoryId = new FinanceCategoryId(categoryId.Value);
         }
+
+        // Строку баланса создаём до открытия транзакции: гонка на INSERT внутри денежной
+        // транзакции уронила бы её целиком.
+        if (fromBalance)
+            await balanceRepository.EnsureAsync(teamId, ct);
 
         var transaction = FinanceTransaction.Create(
             creatorId: new UserId(userId),
             teamId: new TeamId(teamId),
-            categoryId: financeCategoryId,
+            categoryId: category?.Id,
             title: title,
             amount: amount,
             isFromBalance: fromBalance,
             createdAt: utc);
 
-        var created = await transactionRepository.CreateAsync(transaction, ct);
-
-        if (fromBalance)
+        return await unitOfWork.ExecuteAsync(async token =>
         {
-            var balance = await balanceRepository.GetAsync(teamId, ct);
-            if (balance is null)
-            {
-                balance = FinanceBalance.Create(new TeamId(teamId));
-                await balanceRepository.CreateAsync(balance, ct);
-            }
+            var created = await transactionRepository.CreateAsync(transaction, token);
 
-            balance.Adjust(amount);
-            await balanceRepository.UpdateAsync(balance, ct);
+            if (!fromBalance)
+                return Result<FinanceTransaction>.Ok(created);
+
+            var balance = await balanceRepository.AdjustAsync(teamId, amount, token);
+            if (balance is null)
+                return Result<FinanceTransaction>.Conflict("Balance not found.");
 
             // Командное уведомление: операция с общего баланса. Инициатор не уведомляется.
+            // Пуш уйдёт после коммита, запись создаётся здесь же в транзакции.
             var direction = amount < 0 ? "Списание" : "Поступление";
             var sign = amount < 0 ? "−" : "+";
             var rubles = Math.Abs(amount) / 100m;
 
-            string? categoryName = null;
-            if (financeCategoryId is not null)
-            {
-                var cat = await categoryRepository.GetAsync(financeCategoryId.Id, ct);
-                categoryName = cat?.Name;
-            }
-
-            var message = categoryName is null
+            var message = category is null
                 ? $"{direction}: «{title}», {sign}{rubles:0.00} ₽."
-                : $"{direction}: «{title}», {sign}{rubles:0.00} ₽, категория: {categoryName}.";
+                : $"{direction}: «{title}», {sign}{rubles:0.00} ₽, категория: {category.Name}.";
 
             await notificationDispatcher.SendToTeamAsync(
                 teamId: teamId,
@@ -202,10 +181,10 @@ public class FinanceService(
                 message: message,
                 excludeUserId: userId,
                 pushOverHub: true,
-                ct: ct);
-        }
+                ct: token);
 
-        return Result<FinanceTransaction>.Ok(created);
+            return Result<FinanceTransaction>.Ok(created);
+        }, ct);
     }
 
     public async Task<Result<FinanceTransaction>> UpdateTransactionAsync(
@@ -221,7 +200,7 @@ public class FinanceService(
             return Result<FinanceTransaction>.Forbidden("Access denied.");
 
         var oldAmount = transaction.Amount;
-        var balance = await balanceRepository.GetAsync(teamId, ct);
+        var oldIsFromBalance = transaction.IsFromBalance;
 
         if (categoryId.HasValue)
         {
@@ -237,7 +216,6 @@ public class FinanceService(
         if (title is not null)
             transaction.SetTitle(title);
 
-        var oldIsFromBalance = transaction.IsFromBalance;
         var newIsFromBalance = fromBalance ?? oldIsFromBalance;
         var newAmount = amount ?? oldAmount;
 
@@ -247,27 +225,37 @@ public class FinanceService(
         if (amount.HasValue)
             transaction.SetAmount(newAmount);
 
-        var balanceDelta = CalculateBalanceDelta(
-            oldIsFromBalance,
-            oldAmount,
-            newIsFromBalance,
-            newAmount);
-
-        if (balanceDelta != 0 && balance is not null)
-        {
-            balance.Adjust(balanceDelta);
-            await balanceRepository.UpdateAsync(balance, ct);
-        }
-
         if (createdAt.HasValue)
         {
             var utc = DateTime.SpecifyKind(createdAt.Value, DateTimeKind.Utc);
             transaction.SetCreatedAt(utc);
         }
 
-        var updated = await transactionRepository.UpdateAsync(transaction, ct);
+        var balanceDelta = CalculateBalanceDelta(
+            oldIsFromBalance,
+            oldAmount,
+            newIsFromBalance,
+            newAmount);
 
-        return Result<FinanceTransaction>.Ok(updated!);
+        if (balanceDelta != 0)
+            await balanceRepository.EnsureAsync(teamId, ct);
+
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            // Сначала сама операция: если её уже удалили, баланс останется нетронутым.
+            var updated = await transactionRepository.UpdateAsync(transaction, token);
+            if (updated is null)
+                return Result<FinanceTransaction>.NotFound("Transaction not found.");
+
+            if (balanceDelta != 0)
+            {
+                var balance = await balanceRepository.AdjustAsync(teamId, balanceDelta, token);
+                if (balance is null)
+                    return Result<FinanceTransaction>.Conflict("Balance not found.");
+            }
+
+            return Result<FinanceTransaction>.Ok(updated);
+        }, ct);
     }
 
     public async Task<Result> DeleteTransactionAsync(Guid userId, Guid transactionId, CancellationToken ct = default)
@@ -282,18 +270,21 @@ public class FinanceService(
             return Result.Forbidden("Access denied.");
 
         if (transaction.IsFromBalance)
+            await balanceRepository.EnsureAsync(teamId, ct);
+
+        return await unitOfWork.ExecuteAsync(async token =>
         {
-            var balance = await balanceRepository.GetAsync(teamId, ct);
-            if (balance is not null)
+            await transactionRepository.DeleteAsync(transactionId, token);
+
+            if (transaction.IsFromBalance)
             {
-                balance.Adjust(-transaction.Amount);
-                await balanceRepository.UpdateAsync(balance, ct);
+                var balance = await balanceRepository.AdjustAsync(teamId, -transaction.Amount, token);
+                if (balance is null)
+                    return Result.Conflict("Balance not found.");
             }
-        }
 
-        await transactionRepository.DeleteAsync(transactionId, ct);
-
-        return Result.Ok();
+            return Result.Ok();
+        }, ct);
     }
 
     public async Task<Result<List<SavingsGoal>>> GetSavingsGoalsAsync(Guid userId, CancellationToken ct = default)
@@ -337,48 +328,26 @@ public class FinanceService(
             return Result<SavingsGoal>.Fail(ex.Message, ErrorType.Validation);
         }
 
-        var updated = await savingsGoalRepository.UpdateAsync(goal, ct);
+        var updated = await savingsGoalRepository.UpdateDetailsAsync(goalId, goal.Name, goal.Target, ct);
+        if (updated is null)
+            return Result<SavingsGoal>.Conflict("Target cannot be less than current saved amount.");
+
         return Result<SavingsGoal>.Ok(updated);
     }
 
     public async Task<Result<SavingsGoal>> TopUpSavingsGoalAsync(Guid userId, Guid goalId, long amount, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-
-        var goal = await savingsGoalRepository.GetAsync(goalId, ct);
-        if (goal is null)
-            return Result<SavingsGoal>.NotFound("Savings goal not found.");
-
-        if (goal.TeamId.Id != teamId)
-            return Result<SavingsGoal>.Forbidden("Access denied.");
-
-        await unitOfWork.BeginTransactionAsync(ct);
-        try
-        {
-            var balance = await balanceRepository.GetAsync(teamId, ct);
-            if (balance is null)
-            {
-                await unitOfWork.RollbackAsync(ct);
-                return Result<SavingsGoal>.Conflict("Balance not found.");
-            }
-
-            balance.Adjust(-amount);
-            await balanceRepository.UpdateAsync(balance, ct);
-
-            goal.AddFunds(amount);
-            var updated = await savingsGoalRepository.UpdateAsync(goal, ct);
-
-            await unitOfWork.CommitAsync(ct);
-            return Result<SavingsGoal>.Ok(updated);
-        }
-        catch
-        {
-            await unitOfWork.RollbackAsync(ct);
-            throw;
-        }
-    }
+        => await MoveSavingsGoalFundsAsync(userId, goalId, amount, isTopUp: true, ct);
 
     public async Task<Result<SavingsGoal>> WithdrawFromSavingsGoalAsync(Guid userId, Guid goalId, long amount, CancellationToken ct = default)
+        => await MoveSavingsGoalFundsAsync(userId, goalId, amount, isTopUp: false, ct);
+
+    /// <summary>
+    /// Перекладывает деньги между общим балансом и целью накопления. Обе суммы меняются
+    /// атомарными UPDATE в одной транзакции, поэтому параллельные операции не затирают
+    /// друг друга и не могут развести баланс с накоплениями.
+    /// </summary>
+    private async Task<Result<SavingsGoal>> MoveSavingsGoalFundsAsync(
+        Guid userId, Guid goalId, long amount, bool isTopUp, CancellationToken ct)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
 
@@ -389,30 +358,34 @@ public class FinanceService(
         if (goal.TeamId.Id != teamId)
             return Result<SavingsGoal>.Forbidden("Access denied.");
 
-        await unitOfWork.BeginTransactionAsync(ct);
+        // Правила (сумма > 0, хватает ли накоплений) остаются в домене — отсюда понятная
+        // ошибка валидации. Условие в самом UPDATE ниже страхует только от гонки.
         try
         {
-            var balance = await balanceRepository.GetAsync(teamId, ct);
-            if (balance is null)
-            {
-                await unitOfWork.RollbackAsync(ct);
-                return Result<SavingsGoal>.Conflict("Balance not found.");
-            }
-
-            balance.Adjust(amount);
-            await balanceRepository.UpdateAsync(balance, ct);
-
-            goal.WithdrawFunds(amount);
-            var updated = await savingsGoalRepository.UpdateAsync(goal, ct);
-
-            await unitOfWork.CommitAsync(ct);
-            return Result<SavingsGoal>.Ok(updated);
+            if (isTopUp)
+                goal.AddFunds(amount);
+            else
+                goal.WithdrawFunds(amount);
         }
-        catch
+        catch (Exception ex)
         {
-            await unitOfWork.RollbackAsync(ct);
-            throw;
+            return Result<SavingsGoal>.Fail(ex.Message, ErrorType.Validation);
         }
+
+        var goalDelta = isTopUp ? amount : -amount;
+
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            var updated = await savingsGoalRepository.AdjustCurrentAsync(goalId, goalDelta, token);
+            if (updated is null)
+                return Result<SavingsGoal>.Conflict("Insufficient funds on the savings goal.");
+
+            var balance = await balanceRepository.AdjustAsync(teamId, -goalDelta, token);
+            if (balance is null)
+                return Result<SavingsGoal>.Conflict("Balance not found.");
+
+            return Result<SavingsGoal>.Ok(updated);
+        }, ct);
     }
 
     public async Task<Result> DeleteSavingsGoalAsync(Guid userId, Guid goalId, CancellationToken ct = default)
@@ -614,48 +587,76 @@ public class FinanceService(
         if (item.ListId.Id != listId)
             return Result<ShoppingListItem>.NotFound("Shopping list item not found.");
 
+        if (item.Bought == bought)
+            return Result<ShoppingListItem>.Ok(item);
+
         return await unitOfWork.ExecuteAsync(async token =>
         {
-            var delta = item.ChangeBoughtStatus(bought);
+            item.ChangeBoughtStatus(bought);
 
-            if (bought && item.Price.HasValue)
+            if (bought)
             {
-
-                var transaction = await CreateTransactionAsync(
-                    userId: userId,
-                    categoryId: null,
-                    title: item.Name,
-                    amount: -item.Price.Value,
-                    fromBalance: list.IsFromBalance,
-                    createdAt: null,
-                    ct);
-
-                if(transaction.IsSuccess)
-                {
-                    item.LinkFinanceTransaction(new FinanceTransactionId(transaction.Value!.Id.Id));
-                }
-                else
-                {
-                    return Result<ShoppingListItem>.Fail("Failed to create transaction for the bought item.");
-                }
+                var sync = await SyncBoughtItemTransactionAsync(userId, item, list, token);
+                if (!sync.IsSuccess)
+                    return Result<ShoppingListItem>.Fail(sync.Error!.Message, sync.Error.Type);
             }
-            else
+            else if (item.FinanceTransactionId is not null)
             {
-                if (item.FinanceTransactionId is null)
-                    return Result<ShoppingListItem>.Fail("Failed to delete transaction for the unbought item.");
+                var deleted = await DeleteTransactionAsync(userId, item.FinanceTransactionId.Id, token);
 
-                var result = await DeleteTransactionAsync(userId, item.FinanceTransactionId.Id, token);
+                // NotFound — операцию уже удалили отдельно; позицию всё равно расцепляем.
+                if (!deleted.IsSuccess && deleted.Error!.Type != ErrorType.NotFound)
+                    return Result<ShoppingListItem>.Fail(deleted.Error.Message, deleted.Error.Type);
+
                 item.RemoveFinanceTransaction();
-
-                if (!result.IsSuccess)
-                {
-                    return Result<ShoppingListItem>.Fail("Failed to delete transaction for the unbought item.");
-                }
             }
 
             var updated = await shoppingListRepository.UpdateItemAsync(item, token);
             return Result<ShoppingListItem>.Ok(updated);
         }, ct);
+    }
+
+    /// <summary>
+    /// Держит связанную finance-операцию в согласии с купленной позицией. Баланс правится
+    /// только через операцию (её дельту), иначе сумма операции и баланс расходятся.
+    /// </summary>
+    private async Task<Result> SyncBoughtItemTransactionAsync(
+        Guid userId, ShoppingListItem item, ShoppingList list, CancellationToken ct)
+    {
+        if (!item.Price.HasValue)
+            return Result.Ok();
+
+        if (item.FinanceTransactionId is null)
+        {
+            var created = await CreateTransactionAsync(
+                userId: userId,
+                categoryId: null,
+                title: item.Name,
+                amount: -item.Price.Value,
+                fromBalance: list.IsFromBalance,
+                createdAt: null,
+                ct);
+
+            if (!created.IsSuccess)
+                return Result.Fail(created.Error!.Message, created.Error.Type);
+
+            item.LinkFinanceTransaction(new FinanceTransactionId(created.Value!.Id.Id));
+            return Result.Ok();
+        }
+
+        var updated = await UpdateTransactionAsync(
+            userId: userId,
+            transactionId: item.FinanceTransactionId.Id,
+            categoryId: null,
+            title: item.Name,
+            amount: -item.Price.Value,
+            fromBalance: null,
+            createdAt: null,
+            ct);
+
+        return updated.IsSuccess
+            ? Result.Ok()
+            : Result.Fail(updated.Error!.Message, updated.Error.Type);
     }
 
     public async Task<Result> ReorderShoppingListItemsAsync(Guid userId, Guid listId, List<Guid> itemIds, CancellationToken ct = default)
@@ -699,24 +700,20 @@ public class FinanceService(
 
         return await unitOfWork.ExecuteAsync(async token =>
         {
-            long delta;
             try
             {
-                delta = item.UpdateDetails(name, price);
+                item.UpdateDetails(name, price);
             }
             catch (Exception ex)
             {
                 return Result<ShoppingListItem>.Fail(ex.Message, ErrorType.Validation);
             }
 
-            if (delta != 0)
+            if (item.Bought)
             {
-                var balance = await balanceRepository.GetAsync(teamId, token);
-                if (balance is null)
-                    return Result<ShoppingListItem>.Conflict("Balance not found.");
-
-                balance.Adjust(delta);
-                await balanceRepository.UpdateAsync(balance, token);
+                var sync = await SyncBoughtItemTransactionAsync(userId, item, list, token);
+                if (!sync.IsSuccess)
+                    return Result<ShoppingListItem>.Fail(sync.Error!.Message, sync.Error.Type);
             }
 
             var updated = await shoppingListRepository.UpdateItemAsync(item, token);

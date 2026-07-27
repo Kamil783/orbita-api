@@ -77,6 +77,10 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
         var columnId = entity.ColumnId;
         var deletedOrder = entity.SortOrder;
 
+        // Удаление и пересчёт порядка — один шаг: иначе упавший второй запрос
+        // оставит дырку в SortOrder.
+        await using var tx = await db.BeginLocalTransactionAsync(ct);
+
         db.TodoItems.Remove(entity);
         await db.SaveChangesAsync(ct);
 
@@ -84,6 +88,8 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
         await db.TodoItems
             .Where(x => x.ColumnId == columnId && x.SortOrder > deletedOrder)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.SortOrder, x => x.SortOrder - 1), ct);
+
+        await tx.CommitAsync(ct);
     }
 
     public async Task DeleteBatchAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
@@ -99,9 +105,15 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
             .Distinct()
             .ToListAsync(ct);
 
+        await using var tx = await db.BeginLocalTransactionAsync(ct);
+
         await db.TodoItems
             .Where(x => idList.Contains(x.Id))
             .ExecuteDeleteAsync(ct);
+
+        // ExecuteDelete обходит трекер: сбрасываем его, чтобы перепаковка порядка
+        // не работала с удалёнными сущностями.
+        db.ChangeTracker.Clear();
 
         // Re-pack sort orders (0, 1, 2, …) for each affected column
         foreach (var columnId in affectedColumnIds)
@@ -116,6 +128,8 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
 
             await db.SaveChangesAsync(ct);
         }
+
+        await tx.CommitAsync(ct);
     }
 
     public async Task<int> GetMaxSortOrderAsync(Guid columnId, CancellationToken ct = default)
@@ -192,6 +206,8 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
 
         var maxSort = await GetMaxSortOrderAsync(targetColumnId, ct);
 
+        await using var tx = await db.BeginLocalTransactionAsync(ct);
+
         entity.ColumnId = targetColumnId;
         // If moving within the same column, the card will be last — account for the gap left behind
         entity.SortOrder = sourceColumnId == targetColumnId ? maxSort : maxSort + 1;
@@ -206,6 +222,8 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
                 .Where(x => x.ColumnId == sourceColumnId && x.SortOrder > sourceOrder)
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.SortOrder, x => x.SortOrder - 1), ct);
         }
+
+        await tx.CommitAsync(ct);
     }
 
     private static void MapToExistingEntity(TodoItem source, TodoItemEntity target)

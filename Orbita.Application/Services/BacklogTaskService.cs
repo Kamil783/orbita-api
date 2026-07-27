@@ -103,30 +103,24 @@ public class BacklogTaskService(
                 .ToList();
         }
 
-        await unitOfWork.BeginTransactionAsync(ct);
-        try
+        return await unitOfWork.ExecuteAsync(async token =>
         {
-            var todoItem = await todoItemRepository.GetByBacklogIdAsync(backlogTask.Id.Id, ct);
+            var todoItem = await todoItemRepository.GetByBacklogIdAsync(backlogTask.Id.Id, token);
 
             if (todoItem is not null)
             {
                 todoItem.SyncFromBacklog(backlogTask);
-                await todoItemRepository.UpdateAsync(todoItem, ct);
+                await todoItemRepository.UpdateAsync(todoItem, token);
             }
 
-            var updated = await backlogRepository.UpdateAsync(backlogTask, ct);
+            var updated = await backlogRepository.UpdateAsync(backlogTask, token);
+            if (updated is null)
+                return Result<BacklogTask>.NotFound("Backlog task not found.");
 
-            await NotifyAssignedAsync(newlyAssigned, updated!, ct);
+            await NotifyAssignedAsync(newlyAssigned, updated, token);
 
-            await unitOfWork.CommitAsync(ct);
-
-            return Result<BacklogTask>.Ok(updated!);
-        }
-        catch
-        {
-            await unitOfWork.RollbackAsync(ct);
-            throw;
-        }
+            return Result<BacklogTask>.Ok(updated);
+        }, ct);
     }
 
     private async Task NotifyAssignedAsync(IReadOnlyCollection<Guid> recipients, BacklogTask task, CancellationToken ct)
@@ -198,30 +192,22 @@ public class BacklogTaskService(
             backlogId: backlogTask.Id,
             assignees: backlogTask.Assignees);
 
-        await unitOfWork.BeginTransactionAsync(ct);
-        try
+        return await unitOfWork.ExecuteAsync(async token =>
         {
-            var created = await todoItemRepository.CreateAsync(todoItem, ct);
+            var created = await todoItemRepository.CreateAsync(todoItem, token);
 
             backlogTask.SetInWeek(true);
-            await backlogRepository.UpdateAsync(backlogTask, ct);
+            await backlogRepository.UpdateAsync(backlogTask, token);
 
-            var currentWeek = await weekRepository.GetCurrentAsync(teamId, ct);
+            var currentWeek = await weekRepository.GetCurrentAsync(teamId, token);
             if (currentWeek is not null)
             {
                 currentWeek.AddTask(backlogTask.Id);
-                await weekRepository.UpdateAsync(currentWeek, ct);
+                await weekRepository.UpdateAsync(currentWeek, token);
             }
 
-            await unitOfWork.CommitAsync(ct);
-
             return Result<TodoItem>.Ok(created);
-        }
-        catch
-        {
-            await unitOfWork.RollbackAsync(ct);
-            throw;
-        }
+        }, ct);
     }
 
     public async Task<Result> RemoveFromWeekAsync(Guid userId, Guid backlogTaskId, CancellationToken ct = default)
@@ -234,32 +220,24 @@ public class BacklogTaskService(
         if (backlogTask.TeamId.Id != teamId)
             return Result.Forbidden("Access denied.");
 
-        await unitOfWork.BeginTransactionAsync(ct);
-        try
+        return await unitOfWork.ExecuteAsync(async token =>
         {
-            var todoItem = await todoItemRepository.GetByBacklogIdAsync(backlogTaskId, ct);
+            var todoItem = await todoItemRepository.GetByBacklogIdAsync(backlogTaskId, token);
             if (todoItem is not null)
-                await todoItemRepository.DeleteAsync(todoItem.Id.Id, ct);
+                await todoItemRepository.DeleteAsync(todoItem.Id.Id, token);
 
             backlogTask.SetInWeek(false);
-            await backlogRepository.UpdateAsync(backlogTask, ct);
+            await backlogRepository.UpdateAsync(backlogTask, token);
 
-            var currentWeek = await weekRepository.GetCurrentAsync(teamId, ct);
+            var currentWeek = await weekRepository.GetCurrentAsync(teamId, token);
             if (currentWeek is not null)
             {
                 currentWeek.RemoveTask(backlogTask.Id);
-                await weekRepository.UpdateAsync(currentWeek, ct);
+                await weekRepository.UpdateAsync(currentWeek, token);
             }
 
-            await unitOfWork.CommitAsync(ct);
-
             return Result.Ok();
-        }
-        catch
-        {
-            await unitOfWork.RollbackAsync(ct);
-            throw;
-        }
+        }, ct);
     }
 
     public async Task<Result> SetDoneAsync(Guid userId, Guid backlogTaskId, bool done, CancellationToken ct = default)

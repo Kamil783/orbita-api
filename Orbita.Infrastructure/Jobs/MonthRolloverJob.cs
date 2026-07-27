@@ -29,8 +29,9 @@ public class MonthRolloverJob(
                 "Rolling over month for team {TeamId}: balance {Balance} -> previousMonthBalance",
                 balance.TeamId.Id, balance.Balance);
 
-            balance.CloseMonth();
-            await balanceRepository.UpdateAsync(balance, ct);
+            // Перенос делается одним UPDATE и не трогает Balance, поэтому денежная операция,
+            // прошедшая параллельно, не будет затёрта прочитанным ранее значением.
+            await balanceRepository.CloseMonthAsync(balance.TeamId.Id, currentMonth, ct);
         }
     }
 }

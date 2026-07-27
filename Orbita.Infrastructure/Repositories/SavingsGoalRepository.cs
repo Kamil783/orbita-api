@@ -11,6 +11,7 @@ public class SavingsGoalRepository(OrbitaDbContext db) : ISavingsGoalRepository
     public async Task<List<SavingsGoal>> GetByTeamAsync(Guid teamId, CancellationToken ct = default)
     {
         var entities = await db.SavingsGoals
+            .AsNoTracking()
             .Where(x => x.TeamId == teamId)
             .ToListAsync(ct);
 
@@ -19,7 +20,8 @@ public class SavingsGoalRepository(OrbitaDbContext db) : ISavingsGoalRepository
 
     public async Task<SavingsGoal?> GetAsync(Guid id, CancellationToken ct = default)
     {
-        var entity = await db.SavingsGoals.FirstOrDefaultAsync(x => x.Id == id, ct);
+        // AsNoTracking: суммы меняются атомарными UPDATE в обход трекера.
+        var entity = await db.SavingsGoals.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         return entity?.ToDomain();
     }
 
@@ -31,16 +33,30 @@ public class SavingsGoalRepository(OrbitaDbContext db) : ISavingsGoalRepository
         return entity.ToDomain();
     }
 
-    public async Task<SavingsGoal> UpdateAsync(SavingsGoal goal, CancellationToken ct = default)
+    public async Task<SavingsGoal?> UpdateDetailsAsync(
+        Guid id, string name, long target, CancellationToken ct = default)
     {
-        var entity = await db.SavingsGoals.FirstOrDefaultAsync(x => x.Id == goal.Id.Id, ct);
-        if (entity is null) throw new InvalidOperationException("Savings goal not found.");
+        // Условие x.Current <= target страхует от параллельного пополнения между
+        // проверкой в домене и этим UPDATE.
+        var affected = await db.SavingsGoals
+            .Where(x => x.Id == id && x.Current <= target)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Name, name)
+                .SetProperty(x => x.Target, target),
+                ct);
 
-        entity.Name = goal.Name;
-        entity.Target = goal.Target;
-        entity.Current = goal.Current;
-        await db.SaveChangesAsync(ct);
-        return entity.ToDomain();
+        return affected == 0 ? null : await GetAsync(id, ct);
+    }
+
+    public async Task<SavingsGoal?> AdjustCurrentAsync(Guid id, long delta, CancellationToken ct = default)
+    {
+        var affected = await db.SavingsGoals
+            .Where(x => x.Id == id && x.Current + delta >= 0)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Current, x => x.Current + delta),
+                ct);
+
+        return affected == 0 ? null : await GetAsync(id, ct);
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)

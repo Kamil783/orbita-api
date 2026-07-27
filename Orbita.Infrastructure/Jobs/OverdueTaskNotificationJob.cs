@@ -3,6 +3,7 @@ using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Jobs;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
+using Orbita.Application.Models.Results;
 using Orbita.Domain.Enums;
 
 namespace Orbita.Infrastructure.Jobs;
@@ -44,37 +45,37 @@ public class OverdueTaskNotificationJob(
         {
             try
             {
-                await unitOfWork.BeginTransactionAsync(ct);
-
-                var assignees = task.Assignees.Select(a => a.Id).Distinct().ToList();
-
-                var due = task.DueDate!.Value;
-                var dueText = due.ToString("dd.MM.yyyy");
-                var daysOverdue = Math.Max(1, (int)Math.Floor((now.Date - due.Date).TotalDays));
-                var daysWord = DaysWord(daysOverdue);
-                var message = $"Задача «{task.Title}» просрочена. Срок был {dueText}, прошло {daysOverdue} {daysWord}.";
-
-                foreach (var userId in assignees)
+                await unitOfWork.ExecuteAsync(async token =>
                 {
-                    await notificationDispatcher.SendAsync(
-                        userId,
-                        NotificationType.Alert,
-                        title: "Задача просрочена",
-                        message: message,
-                        pushOverHub: true,
-                        ct);
-                }
+                    var assignees = task.Assignees.Select(a => a.Id).Distinct().ToList();
 
-                // Помечаем как уведомлённую даже если assignees пуст —
-                // иначе job будет каждый час впустую обходить осиротевшие задачи.
-                task.MarkOverdueNotified(now);
-                await backlogTaskRepository.UpdateAsync(task, ct);
+                    var due = task.DueDate!.Value;
+                    var dueText = due.ToString("dd.MM.yyyy");
+                    var daysOverdue = Math.Max(1, (int)Math.Floor((now.Date - due.Date).TotalDays));
+                    var daysWord = DaysWord(daysOverdue);
+                    var message = $"Задача «{task.Title}» просрочена. Срок был {dueText}, прошло {daysOverdue} {daysWord}.";
 
-                await unitOfWork.CommitAsync(ct);
+                    foreach (var userId in assignees)
+                    {
+                        await notificationDispatcher.SendAsync(
+                            userId,
+                            NotificationType.Alert,
+                            title: "Задача просрочена",
+                            message: message,
+                            pushOverHub: true,
+                            token);
+                    }
+
+                    // Помечаем как уведомлённую даже если assignees пуст —
+                    // иначе job будет каждый час впустую обходить осиротевшие задачи.
+                    task.MarkOverdueNotified(now);
+                    await backlogTaskRepository.UpdateAsync(task, token);
+
+                    return Result.Ok();
+                }, ct);
             }
             catch (Exception ex)
             {
-                await unitOfWork.RollbackAsync(ct);
                 logger.LogError(
                     ex,
                     "Overdue notification failed for task {TaskId}; continuing.",

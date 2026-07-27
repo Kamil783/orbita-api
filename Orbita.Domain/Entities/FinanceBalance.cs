@@ -41,16 +41,6 @@ public class FinanceBalance
         };
     }
 
-    public void Adjust(long delta)
-    {
-        Balance += delta;
-        UpdatedAt = DateTime.UtcNow;
-    }
-
-    public void CloseMonth()
-    {
-        PreviousMonthBalance = Balance;
-        LastMonthClosedAt = DateTime.UtcNow;
-        UpdatedAt = DateTime.UtcNow;
-    }
+    // Изменение баланса и закрытие месяца делаются атомарными UPDATE в IFinanceBalanceRepository:
+    // read-modify-write здесь терял бы параллельные операции.
 }

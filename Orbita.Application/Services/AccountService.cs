@@ -1,3 +1,4 @@
+using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
@@ -12,7 +13,7 @@ public class AccountService(
     ICurrencyRepository currencyRepository,
     IFinanceCategoryRepository categoryRepository,
     ITeamProvider teamProvider,
-    Orbita.Application.Abstractions.IUnitOfWork unitOfWork) : IAccountService
+    IUnitOfWork unitOfWork) : IAccountService
 {
     public async Task<Result<List<Account>>> GetAsync(Guid userId, CancellationToken ct = default)
     {
@@ -192,8 +193,9 @@ public class AccountService(
         {
             var created = await accountTransactionRepository.CreateAsync(transaction, token);
 
-            account.Update(name: null, currencyCode: null, balance: account.Balance + amount);
-            await accountRepository.UpdateAsync(account, token);
+            var updatedAccount = await accountRepository.AdjustBalanceAsync(account.Id.Id, amount, token);
+            if (updatedAccount is null)
+                return Result<AccountTransaction>.Conflict("Account not found.");
 
             return Result<AccountTransaction>.Ok(created);
         }, ct);
@@ -253,8 +255,9 @@ public class AccountService(
             var delta = transaction.Amount - oldAmount;
             if (delta != 0m)
             {
-                account.Update(name: null, currencyCode: null, balance: account.Balance + delta);
-                await accountRepository.UpdateAsync(account, token);
+                var updatedAccount = await accountRepository.AdjustBalanceAsync(account.Id.Id, delta, token);
+                if (updatedAccount is null)
+                    return Result<AccountTransaction>.Conflict("Account not found.");
             }
 
             return Result<AccountTransaction>.Ok(updated);
@@ -274,17 +277,20 @@ public class AccountService(
         var account = await accountRepository.GetAsync(transaction.AccountId.Id, ct);
         // Если счёт каким-то образом удалён до транзакции — просто удалим саму операцию.
 
-        return (await unitOfWork.ExecuteAsync<bool>(async token =>
+        return await unitOfWork.ExecuteAsync(async token =>
         {
             await accountTransactionRepository.DeleteAsync(transactionId, token);
 
             if (account is not null)
             {
-                account.Update(name: null, currencyCode: null, balance: account.Balance - transaction.Amount);
-                await accountRepository.UpdateAsync(account, token);
+                var updatedAccount = await accountRepository.AdjustBalanceAsync(
+                    account.Id.Id, -transaction.Amount, token);
+
+                if (updatedAccount is null)
+                    return Result.Conflict("Account not found.");
             }
 
-            return Result<bool>.Ok(true);
-        }, ct)).IsSuccess ? Result.Ok() : Result.Fail("Delete failed.");
+            return Result.Ok();
+        }, ct);
     }
 }

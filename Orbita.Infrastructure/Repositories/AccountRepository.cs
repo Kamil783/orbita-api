@@ -11,6 +11,7 @@ public class AccountRepository(OrbitaDbContext db) : IAccountRepository
     public async Task<List<Account>> GetByTeamAsync(Guid teamId, CancellationToken ct = default)
     {
         var entities = await db.Accounts
+            .AsNoTracking()
             .Where(x => x.TeamId == teamId)
             .OrderBy(x => x.CreatedAt)
             .ToListAsync(ct);
@@ -20,7 +21,8 @@ public class AccountRepository(OrbitaDbContext db) : IAccountRepository
 
     public async Task<Account?> GetAsync(Guid id, CancellationToken ct = default)
     {
-        var entity = await db.Accounts.FirstOrDefaultAsync(x => x.Id == id, ct);
+        // AsNoTracking: баланс меняется атомарными UPDATE в обход трекера.
+        var entity = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
         return entity?.ToDomain();
     }
 
@@ -45,6 +47,20 @@ public class AccountRepository(OrbitaDbContext db) : IAccountRepository
 
         await db.SaveChangesAsync(ct);
         return entity.ToDomain();
+    }
+
+    public async Task<Account?> AdjustBalanceAsync(Guid id, decimal delta, CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+
+        var affected = await db.Accounts
+            .Where(x => x.Id == id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(x => x.Balance, x => x.Balance + delta)
+                .SetProperty(x => x.UpdatedAt, now),
+                ct);
+
+        return affected == 0 ? null : await GetAsync(id, ct);
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)

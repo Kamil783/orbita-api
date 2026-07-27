@@ -19,11 +19,18 @@ public class DailyTaskRunnerService(
         {
             try
             {
-                using var scope = scopeFactory.CreateScope();
-                var jobs = scope.ServiceProvider.GetServices<IDailyJob>();
+                int jobCount;
+                using (var discoveryScope = scopeFactory.CreateScope())
+                    jobCount = discoveryScope.ServiceProvider.GetServices<IDailyJob>().Count();
 
-                foreach (var job in jobs)
+                // Отдельный scope на каждую джобу: иначе они делят DbContext и UnitOfWork,
+                // и незакрытая транзакция или разросшийся трекер одной ломают следующие.
+                // Порядок GetServices повторяет порядок регистрации, поэтому индекс стабилен.
+                for (var i = 0; i < jobCount; i++)
                 {
+                    using var jobScope = scopeFactory.CreateScope();
+                    var job = jobScope.ServiceProvider.GetServices<IDailyJob>().ElementAt(i);
+
                     try
                     {
                         await job.ExecuteAsync(stoppingToken);
