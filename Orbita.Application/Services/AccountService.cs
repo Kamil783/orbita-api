@@ -3,6 +3,7 @@ using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
 using Orbita.Domain.Entities;
+using Orbita.Domain.Enums;
 using Orbita.Domain.ValueObjects;
 
 namespace Orbita.Application.Services;
@@ -39,7 +40,9 @@ public class AccountService(
                 teamId: new TeamId(teamId),
                 name: name,
                 currencyCode: currency.Code,
-                balance: balance);
+                balance: balance,
+                scope: AccountScope.Personal,
+                ownerUserId: new UserId(userId));
         }
         catch (Exception ex)
         {

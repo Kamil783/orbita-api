@@ -1,3 +1,4 @@
+using Orbita.Domain.Enums;
 using Orbita.Domain.ValueObjects;
 
 namespace Orbita.Domain.Entities;
@@ -15,15 +16,20 @@ public class Account
     public string Name { get; private set; } = default!;
     public string CurrencyCode { get; private set; } = default!;
     public decimal Balance { get; private set; }
+    public AccountScope Scope { get; private set; }
+    public UserId? OwnerUserId { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
     private Account() { }
 
-    public static Account Create(UserId creatorId, TeamId teamId, string name, string currencyCode, decimal balance)
+    public static Account Create(
+        UserId creatorId, TeamId teamId, string name, 
+        string currencyCode, decimal balance, AccountScope scope, UserId? ownerUserId)
     {
         ValidateName(name);
         ValidateCurrencyCode(currencyCode);
+        ValidateAccountScope(scope, ownerUserId);
 
         var now = DateTime.UtcNow;
         return new Account
@@ -34,6 +40,8 @@ public class Account
             Name = name.Trim(),
             CurrencyCode = currencyCode.Trim().ToUpperInvariant(),
             Balance = balance,
+            Scope = scope,
+            OwnerUserId = ownerUserId,
             CreatedAt = now,
             UpdatedAt = now
         };
@@ -42,8 +50,10 @@ public class Account
     public static Account Restore(
         AccountId id, UserId creatorId, TeamId teamId,
         string name, string currencyCode, decimal balance,
+        AccountScope scope, UserId? ownerUserId,
         DateTime createdAt, DateTime updatedAt)
     {
+        ValidateAccountScope(scope, ownerUserId);
         return new Account
         {
             Id = id,
@@ -52,6 +62,8 @@ public class Account
             Name = name,
             CurrencyCode = currencyCode,
             Balance = balance,
+            Scope = scope,
+            OwnerUserId = ownerUserId,
             CreatedAt = createdAt,
             UpdatedAt = updatedAt
         };
@@ -91,5 +103,15 @@ public class Account
             throw new ArgumentException("Currency code is required.", nameof(code));
         if (code.Trim().Length is < 1 or > 10)
             throw new ArgumentException("Currency code length must be 1..10.", nameof(code));
+    }
+
+    private static void ValidateAccountScope(AccountScope scope, UserId? ownerUserId)
+    {
+        if(scope != AccountScope.Personal && scope != AccountScope.Shared)
+            throw new ArgumentOutOfRangeException(nameof(scope), scope, "Account scope must be Personal or Shared.");
+        if (scope == AccountScope.Shared && ownerUserId is not null)
+            throw new ArgumentException("A shared account must not have an owner.", nameof(ownerUserId));
+        if (scope == AccountScope.Personal && ownerUserId is null)
+            throw new ArgumentException("A personal account must have an owner.", nameof(ownerUserId));
     }
 }
