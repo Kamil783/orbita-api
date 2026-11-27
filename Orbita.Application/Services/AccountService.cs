@@ -69,6 +69,10 @@ public class AccountService(
         if (account.TeamId.Id != teamId)
             return Result<Account>.Forbidden("Access denied.");
 
+        if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
+            return Result<Account>.Forbidden("Only the account owner can modify this personal account.");
+        
+
         if (currencyCode is not null)
         {
             var currency = await currencyRepository.GetAsync(currencyCode, ct);
@@ -102,6 +106,9 @@ public class AccountService(
 
         if (account.TeamId.Id != teamId)
             return Result.Forbidden("Access denied.");
+
+        if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
+            return Result.Forbidden("Only the account owner can modify this personal account.");
 
         await accountRepository.DeleteAsync(accountId, ct);
 
@@ -145,7 +152,7 @@ public class AccountService(
                 return Result<List<AccountTransaction>>.NotFound("Account not found.");
             if (account.TeamId.Id != teamId)
                 return Result<List<AccountTransaction>>.Forbidden("Access denied.");
-
+        
             var byAccount = await accountTransactionRepository.GetByAccountAsync(accountId.Value, ct);
             return Result<List<AccountTransaction>>.Ok(byAccount);
         }
@@ -166,6 +173,8 @@ public class AccountService(
             return Result<AccountTransaction>.NotFound("Account not found.");
         if (account.TeamId.Id != teamId)
             return Result<AccountTransaction>.Forbidden("Access denied.");
+        if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
+            return Result<AccountTransaction>.Forbidden("Only the account owner can modify this personal account.");
 
         FinanceCategoryId? finCategoryId = null;
         if (categoryId.HasValue)
@@ -222,9 +231,14 @@ public class AccountService(
         if (transaction.TeamId.Id != teamId)
             return Result<AccountTransaction>.Forbidden("Access denied.");
 
+
         var account = await accountRepository.GetAsync(transaction.AccountId.Id, ct);
         if (account is null)
             return Result<AccountTransaction>.NotFound("Account not found.");
+        if (account.TeamId.Id != teamId)
+            return Result<AccountTransaction>.Forbidden("Access denied.");
+        if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
+            return Result<AccountTransaction>.Forbidden("Only the account owner can modify this personal account.");
 
         FinanceCategoryId? finCategoryId = null;
         if (categoryId.HasValue)
@@ -283,6 +297,16 @@ public class AccountService(
             return Result.Forbidden("Access denied.");
 
         var account = await accountRepository.GetAsync(transaction.AccountId.Id, ct);
+
+        if (account is null)
+            return Result.NotFound("Account not found.");
+
+        if (account.TeamId.Id != teamId)
+            return Result.Forbidden("Access denied.");
+
+        if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
+            return Result.Forbidden("Only the account owner can modify this personal account.");
+        
         // Если счёт каким-то образом удалён до транзакции — просто удалим саму операцию.
 
         return await unitOfWork.ExecuteAsync(async token =>
