@@ -14,6 +14,9 @@ public class AccountEntityConfiguration : IEntityTypeConfiguration<AccountEntity
         b.Property(x => x.CreatorId).IsRequired();
         b.Property(x => x.TeamId).IsRequired();
 
+        b.Property(x => x.Scope).HasConversion<int>().IsRequired();
+        b.Property(x => x.OwnerUserId).IsRequired(false);
+
         b.Property(x => x.Name)
             .HasMaxLength(100)
             .IsRequired();
@@ -33,6 +36,16 @@ public class AccountEntityConfiguration : IEntityTypeConfiguration<AccountEntity
             .WithMany(c => c.Accounts)
             .HasForeignKey(x => x.CurrencyCode)
             .OnDelete(DeleteBehavior.Restrict);
+
+        b.HasOne<UserEntity>()
+            .WithMany()
+            .HasForeignKey(x => x.OwnerUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        b.ToTable("Accounts", table => table.HasCheckConstraint(
+            "CK_Accounts_Scope_OwnerUserId",
+            "(\"Scope\" = 1 AND \"OwnerUserId\" IS NOT NULL) OR " +
+            "(\"Scope\" = 2 AND \"OwnerUserId\" IS NULL)"));
 
         b.HasIndex(x => x.TeamId);
         b.HasIndex(x => new { x.TeamId, x.CurrencyCode });

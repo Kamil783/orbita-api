@@ -176,6 +176,12 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<Guid?>("OwnerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Scope")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("TeamId")
                         .HasColumnType("uuid");
 
@@ -186,11 +192,16 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CurrencyCode");
 
+                    b.HasIndex("OwnerUserId");
+
                     b.HasIndex("TeamId");
 
                     b.HasIndex("TeamId", "CurrencyCode");
 
-                    b.ToTable("Accounts");
+                    b.ToTable("Accounts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Accounts_Scope_OwnerUserId", "(\"Scope\" = 1 AND \"OwnerUserId\" IS NOT NULL) OR (\"Scope\" = 2 AND \"OwnerUserId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountTransactionEntity", b =>
@@ -1332,6 +1343,11 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CurrencyCode")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Orbita.Infrastructure.Entities.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Currency");
                 });

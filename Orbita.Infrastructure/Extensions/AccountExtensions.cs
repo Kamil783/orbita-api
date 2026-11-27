@@ -1,5 +1,4 @@
 using Orbita.Domain.Entities;
-using Orbita.Domain.Enums;
 using Orbita.Domain.ValueObjects;
 using Orbita.Infrastructure.Entities;
 
@@ -15,6 +14,8 @@ public static class AccountExtensions
         Name = a.Name,
         CurrencyCode = a.CurrencyCode,
         Balance = a.Balance,
+        Scope = a.Scope,
+        OwnerUserId = a.OwnerUserId?.Id,
         CreatedAt = a.CreatedAt,
         UpdatedAt = a.UpdatedAt
     };
@@ -27,9 +28,8 @@ public static class AccountExtensions
             e.Name,
             e.CurrencyCode,
             e.Balance,
-            // Temporary legacy mapping until scope and owner are persisted.
-            scope: AccountScope.Personal,
-            ownerUserId: new UserId(e.CreatorId),
+            scope: e.Scope,
+            ownerUserId: e.OwnerUserId is Guid ownerId ? new UserId(ownerId) : null,
             e.CreatedAt,
             e.UpdatedAt);
 }
