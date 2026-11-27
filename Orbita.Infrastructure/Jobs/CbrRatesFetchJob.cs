@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Jobs;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Domain.Entities;
@@ -15,6 +16,7 @@ namespace Orbita.Infrastructure.Jobs;
 public class CbrRatesFetchJob(
     CbrRatesClient cbrClient,
     ICurrencyRepository currencyRepository,
+    IUnitOfWork unitOfWork,
     ILogger<CbrRatesFetchJob> logger) : IDailyJob
 {
     private static readonly int[] SlotsUtc = [7, 14, 20];
@@ -59,6 +61,7 @@ public class CbrRatesFetchJob(
         }).ToList();
 
         await currencyRepository.UpsertManyAsync(currencies, ct);
+        await unitOfWork.SaveChangesAsync(ct);
 
         logger.LogInformation(
             "CBR rates updated: {Count} currencies for slot {Slot:O}.", currencies.Count, slotStart);

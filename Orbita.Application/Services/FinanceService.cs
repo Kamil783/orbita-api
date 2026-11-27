@@ -75,6 +75,8 @@ public class FinanceService(
             monthlyLimit: monthlyLimit);
 
         var created = await categoryRepository.CreateAsync(category, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<FinanceCategory>.Ok(created);
     }
 
@@ -112,6 +114,8 @@ public class FinanceService(
         }
 
         var updated = await categoryRepository.UpdateAsync(category, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<FinanceCategory>.Ok(updated);
     }
 
@@ -305,6 +309,8 @@ public class FinanceService(
             target: target);
 
         var created = await savingsGoalRepository.CreateAsync(goal, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<SavingsGoal>.Ok(created);
     }
 
@@ -400,6 +406,8 @@ public class FinanceService(
             return Result.Forbidden("Access denied.");
 
         await savingsGoalRepository.DeleteAsync(goalId, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 
@@ -412,6 +420,7 @@ public class FinanceService(
         {
             limit = SpendingLimit.Create(new TeamId(teamId));
             limit = await spendingLimitRepository.CreateAsync(limit, ct);
+            await unitOfWork.SaveChangesAsync(ct);
         }
 
         return Result<SpendingLimit>.Ok(limit);
@@ -422,16 +431,15 @@ public class FinanceService(
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
 
-        var limit = await spendingLimitRepository.GetAsync(teamId, ct);
-        if (limit is null)
-        {
-            limit = SpendingLimit.Create(new TeamId(teamId));
-            await spendingLimitRepository.CreateAsync(limit, ct);
-        }
+        // UpdateAsync сам создаёт строку, если её нет — отдельный CreateAsync здесь дал бы
+        // вторую Added-сущность с тем же ключом.
+        var limit = await spendingLimitRepository.GetAsync(teamId, ct)
+                    ?? SpendingLimit.Create(new TeamId(teamId));
 
         limit.Update(monthlyLimit, weeklyLimit);
         var updated = await spendingLimitRepository.UpdateAsync(limit, ct);
 
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<SpendingLimit>.Ok(updated);
     }
 
@@ -476,6 +484,8 @@ public class FinanceService(
             isFromBalance: fromBalance);
 
         var created = await shoppingListRepository.CreateAsync(list, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<ShoppingList>.Ok(created);
     }
 
@@ -506,6 +516,8 @@ public class FinanceService(
         }
 
         var updated = await shoppingListRepository.UpdateAsync(list, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<ShoppingList>.Ok(updated);
     }
 
@@ -521,6 +533,8 @@ public class FinanceService(
             return Result.Forbidden("Access denied.");
 
         await shoppingListRepository.DeleteAsync(listId, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 
@@ -544,6 +558,8 @@ public class FinanceService(
             order: maxOrder + 1);
 
         var created = await shoppingListRepository.AddItemAsync(item, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<ShoppingListItem>.Ok(created);
     }
 
@@ -566,6 +582,8 @@ public class FinanceService(
             return Result.NotFound("Shopping list item not found.");
 
         await shoppingListRepository.DeleteItemAsync(itemId, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 
@@ -677,6 +695,8 @@ public class FinanceService(
             return Result.Fail("Item IDs do not match the items in the list.", ErrorType.Validation);
 
         await shoppingListRepository.ReorderItemsAsync(listId, itemIds, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 
@@ -859,6 +879,8 @@ public class FinanceService(
             categoryId: finCategoryId);
 
         var created = await recurringPaymentRepository.CreateAsync(payment, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<RecurringPayment>.Ok(created);
     }
 
@@ -885,6 +907,8 @@ public class FinanceService(
 
         payment.Update(title, amount, dayOfMonth, finCategoryId, clearCategory);
         var updated = await recurringPaymentRepository.UpdateAsync(payment, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<RecurringPayment>.Ok(updated);
     }
 
@@ -899,6 +923,8 @@ public class FinanceService(
             return Result.Forbidden("Access denied.");
 
         await recurringPaymentRepository.DeleteAsync(paymentId, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 
@@ -969,6 +995,8 @@ public class FinanceService(
         }
 
         var created = await plannedPurchaseRepository.CreateAsync(purchase, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<PlannedPurchase>.Ok(created);
     }
 
@@ -1029,6 +1057,8 @@ public class FinanceService(
         }
 
         var updated = await plannedPurchaseRepository.UpdateAsync(purchase, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<PlannedPurchase>.Ok(updated);
     }
 
@@ -1072,6 +1102,8 @@ public class FinanceService(
             return Result.Forbidden("Access denied.");
 
         await plannedPurchaseRepository.DeleteAsync(purchaseId, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 

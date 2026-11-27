@@ -30,7 +30,6 @@ public class UserProfileRepository(OrbitaDbContext db) : IUserProfileRepository
 
         MapToExistingEntity(userProfile, entity);
 
-        await db.SaveChangesAsync(ct);
 
         return entity.ToDomain();
     }

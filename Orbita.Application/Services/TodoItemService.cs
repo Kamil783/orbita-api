@@ -1,3 +1,4 @@
+using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
@@ -8,7 +9,8 @@ namespace Orbita.Application.Services;
 public class TodoItemService(
     ITodoItemRepository todoItemRepository,
     IColumnRepository columnRepository,
-    ITeamProvider teamProvider) : ITodoItemService
+    ITeamProvider teamProvider,
+    IUnitOfWork unitOfWork) : ITodoItemService
 {
     public async Task<Result<List<Column>>> GetWeeklyBoardAsync(Guid userId, CancellationToken ct = default)
     {
@@ -34,6 +36,7 @@ public class TodoItemService(
         if (!success)
             return Result.Conflict("Task at the specified position does not match the expected task.");
 
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 
@@ -52,6 +55,8 @@ public class TodoItemService(
             return Result.NotFound("Target column not found.");
 
         await todoItemRepository.MoveCardToEndAsync(taskId, targetColumnId, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 
@@ -66,6 +71,8 @@ public class TodoItemService(
             return Result.Forbidden("Access denied.");
 
         await todoItemRepository.DeleteAsync(taskId, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 }

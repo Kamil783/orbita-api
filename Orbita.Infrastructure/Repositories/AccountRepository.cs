@@ -30,7 +30,6 @@ public class AccountRepository(OrbitaDbContext db) : IAccountRepository
     {
         var entity = account.ToEntity();
         await db.Accounts.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -45,13 +44,14 @@ public class AccountRepository(OrbitaDbContext db) : IAccountRepository
         entity.Balance = account.Balance;
         entity.UpdatedAt = account.UpdatedAt;
 
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
     public async Task<Account?> AdjustBalanceAsync(Guid id, decimal delta, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
+
+        await db.FlushBeforeSetBasedAsync(ct);
 
         var affected = await db.Accounts
             .Where(x => x.Id == id)
@@ -69,7 +69,6 @@ public class AccountRepository(OrbitaDbContext db) : IAccountRepository
         if (entity is not null)
         {
             db.Accounts.Remove(entity);
-            await db.SaveChangesAsync(ct);
         }
     }
 }

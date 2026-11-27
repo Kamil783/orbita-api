@@ -29,7 +29,6 @@ public class CurrencyRepository(OrbitaDbContext db) : ICurrencyRepository
     {
         var entity = currency.ToEntity();
         await db.Currencies.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -60,7 +59,6 @@ public class CurrencyRepository(OrbitaDbContext db) : ICurrencyRepository
             }
         }
 
-        await db.SaveChangesAsync(ct);
     }
 
     public async Task<DateTime?> GetLatestFetchedAtAsync(Orbita.Domain.Enums.CurrencyKind? kind = null, CancellationToken ct = default)

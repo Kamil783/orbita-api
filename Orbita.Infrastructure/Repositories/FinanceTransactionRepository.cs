@@ -30,7 +30,6 @@ public class FinanceTransactionRepository(OrbitaDbContext db) : IFinanceTransact
     {
         var entity = transaction.ToEntity();
         await db.FinanceTransactions.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -48,7 +47,6 @@ public class FinanceTransactionRepository(OrbitaDbContext db) : IFinanceTransact
         entity.IsFromBalance = transaction.IsFromBalance;
         entity.CreatedAt = transaction.CreatedAt;
 
-        await db.SaveChangesAsync(ct);
 
         return entity.ToDomain();
     }
@@ -61,7 +59,6 @@ public class FinanceTransactionRepository(OrbitaDbContext db) : IFinanceTransact
         if (entity is not null)
         {
             db.FinanceTransactions.Remove(entity);
-            await db.SaveChangesAsync(ct);
         }
     }
 

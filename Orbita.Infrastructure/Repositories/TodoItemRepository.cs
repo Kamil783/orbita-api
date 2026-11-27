@@ -44,7 +44,6 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
         var entity = item.ToEntity();
 
         await db.TodoItems.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
 
         return entity.ToDomain();
     }
@@ -62,36 +61,43 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
 
         MapToExistingEntity(item, entity);
 
-        await db.SaveChangesAsync(ct);
-
         return entity.ToDomain();
     }
 
+    /// <remarks>
+    /// Полностью set-based: удаление и сдвиг SortOrder применяются сразу и в одной
+    /// транзакции, поэтому SaveChanges от вызывающего не требуется. Смешивать здесь
+    /// трекер с ExecuteUpdate нельзя — отложенное удаление ушло бы в чужую транзакцию.
+    /// </remarks>
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {
-        var entity = await db.TodoItems.FirstOrDefaultAsync(x => x.Id == id, ct);
+        var target = await db.TodoItems
+            .AsNoTracking()
+            .Where(x => x.Id == id)
+            .Select(x => new { x.ColumnId, x.SortOrder })
+            .FirstOrDefaultAsync(ct);
 
-        if (entity is null)
+        if (target is null)
             return;
 
-        var columnId = entity.ColumnId;
-        var deletedOrder = entity.SortOrder;
-
-        // Удаление и пересчёт порядка — один шаг: иначе упавший второй запрос
-        // оставит дырку в SortOrder.
         await using var tx = await db.BeginLocalTransactionAsync(ct);
+        await db.FlushBeforeSetBasedAsync(ct);
 
-        db.TodoItems.Remove(entity);
-        await db.SaveChangesAsync(ct);
+        await db.TodoItems
+            .Where(x => x.Id == id)
+            .ExecuteDeleteAsync(ct);
+
+        db.DetachTracked<TodoItemEntity>(x => x.Id == id);
 
         // Shift down all items that came after the deleted one in the same column
         await db.TodoItems
-            .Where(x => x.ColumnId == columnId && x.SortOrder > deletedOrder)
+            .Where(x => x.ColumnId == target.ColumnId && x.SortOrder > target.SortOrder)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.SortOrder, x => x.SortOrder - 1), ct);
 
         await tx.CommitAsync(ct);
     }
 
+    /// <inheritdoc cref="DeleteAsync"/>
     public async Task DeleteBatchAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
     {
         var idList = ids.ToList();
@@ -106,14 +112,15 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
             .ToListAsync(ct);
 
         await using var tx = await db.BeginLocalTransactionAsync(ct);
+        await db.FlushBeforeSetBasedAsync(ct);
 
         await db.TodoItems
             .Where(x => idList.Contains(x.Id))
             .ExecuteDeleteAsync(ct);
 
-        // ExecuteDelete обходит трекер: сбрасываем его, чтобы перепаковка порядка
-        // не работала с удалёнными сущностями.
-        db.ChangeTracker.Clear();
+        // ExecuteDelete обходит трекер: отцепляем удалённые, чтобы перепаковка порядка
+        // ниже их не увидела. Остальные изменения вызывающего при этом не теряются.
+        db.DetachTracked<TodoItemEntity>(x => idList.Contains(x.Id));
 
         // Re-pack sort orders (0, 1, 2, …) for each affected column
         foreach (var columnId in affectedColumnIds)
@@ -125,9 +132,11 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
 
             for (var i = 0; i < remaining.Count; i++)
                 remaining[i].SortOrder = i;
-
-            await db.SaveChangesAsync(ct);
         }
+
+        // Свой flush: перепаковка должна попасть в ту же локальную транзакцию,
+        // что и ExecuteDelete выше, а не уехать в SaveChanges вызывающего.
+        await db.SaveChangesAsync(ct);
 
         await tx.CommitAsync(ct);
     }
@@ -191,10 +200,10 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
                 targetItems[i].SortOrder = i;
         }
 
-        await db.SaveChangesAsync(ct);
         return true;
     }
 
+    /// <inheritdoc cref="DeleteAsync"/>
     public async Task MoveCardToEndAsync(Guid taskId, Guid targetColumnId, CancellationToken ct = default)
     {
         var entity = await db.TodoItems.FirstOrDefaultAsync(x => x.Id == taskId, ct);
@@ -213,7 +222,9 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
         entity.SortOrder = sourceColumnId == targetColumnId ? maxSort : maxSort + 1;
         entity.UpdatedAtUtc = DateTime.UtcNow;
 
-        await db.SaveChangesAsync(ct);
+        // Свой flush: перемещение должно попасть в ту же локальную транзакцию,
+        // что и уплотнение колонки ниже.
+        await db.FlushBeforeSetBasedAsync(ct);
 
         // Compact the source column if the card moved to a different column
         if (sourceColumnId != targetColumnId)

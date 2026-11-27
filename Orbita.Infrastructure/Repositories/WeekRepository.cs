@@ -36,7 +36,6 @@ public class WeekRepository(OrbitaDbContext db) : IWeekRepository
         var entity = week.ToEntity();
 
         await db.Weeks.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
 
         return entity.ToDomain();
     }
@@ -64,7 +63,6 @@ public class WeekRepository(OrbitaDbContext db) : IWeekRepository
             });
         }
 
-        await db.SaveChangesAsync(ct);
 
         return entity.ToDomain();
     }

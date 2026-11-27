@@ -47,6 +47,8 @@ public class AccountService(
         }
 
         var created = await accountRepository.CreateAsync(account, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<Account>.Ok(created);
     }
 
@@ -82,6 +84,8 @@ public class AccountService(
         }
 
         var updated = await accountRepository.UpdateAsync(account, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<Account>.Ok(updated);
     }
 
@@ -97,6 +101,8 @@ public class AccountService(
             return Result.Forbidden("Access denied.");
 
         await accountRepository.DeleteAsync(accountId, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 

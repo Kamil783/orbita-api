@@ -10,7 +10,8 @@ namespace Orbita.UnitTests;
 
 /// <summary>
 /// Проверяют машину состояний UnitOfWork на реальной реляционной БД (SQLite in-memory):
-/// вложенность через savepoints, идемпотентность отката и отложенные side effects.
+/// отложенное сохранение, вложенность через savepoints, идемпотентность отката
+/// и отложенные side effects.
 /// </summary>
 public class UnitOfWorkTests : IAsyncLifetime
 {
@@ -43,10 +44,10 @@ public class UnitOfWorkTests : IAsyncLifetime
     [Fact]
     public async Task ExecuteAsync_CommitsOnSuccess()
     {
-        var result = await _uow.ExecuteAsync(async token =>
+        var result = await _uow.ExecuteAsync(token =>
         {
-            await AddGoalAsync("saved", token);
-            return Result.Ok();
+            AddGoal("saved");
+            return Task.FromResult(Result.Ok());
         });
 
         result.IsSuccess.Should().BeTrue();
@@ -54,12 +55,40 @@ public class UnitOfWorkTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task RepositoryChange_IsNotPersistedWithoutSave()
+    {
+        AddGoal("never saved");
+
+        (await CountGoalsAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_PersistsWithoutTransaction()
+    {
+        AddGoal("saved");
+
+        await _uow.SaveChangesAsync();
+
+        (await CountGoalsAsync()).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task DisposeAsync_DiscardsUnsavedChanges()
+    {
+        AddGoal("forgotten");
+
+        await _uow.DisposeAsync();
+
+        (await CountGoalsAsync()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_RollsBackOnFailedResult()
     {
-        var result = await _uow.ExecuteAsync(async token =>
+        var result = await _uow.ExecuteAsync(token =>
         {
-            await AddGoalAsync("discarded", token);
-            return Result.Conflict("nope");
+            AddGoal("discarded");
+            return Task.FromResult(Result.Conflict("nope"));
         });
 
         result.IsSuccess.Should().BeFalse();
@@ -70,9 +99,9 @@ public class UnitOfWorkTests : IAsyncLifetime
     [Fact]
     public async Task ExecuteAsync_RollsBackAndRethrowsOriginalException()
     {
-        var act = async () => await _uow.ExecuteAsync<Result>(async token =>
+        var act = async () => await _uow.ExecuteAsync<Result>(token =>
         {
-            await AddGoalAsync("discarded", token);
+            AddGoal("discarded");
             throw new InvalidOperationException("boom");
         });
 
@@ -94,7 +123,7 @@ public class UnitOfWorkTests : IAsyncLifetime
     public async Task RollbackAsync_CalledTwice_IsNoOp()
     {
         await _uow.BeginTransactionAsync();
-        await AddGoalAsync("discarded");
+        AddGoal("discarded");
         await _uow.RollbackAsync();
 
         var act = async () => await _uow.RollbackAsync();
@@ -108,13 +137,13 @@ public class UnitOfWorkTests : IAsyncLifetime
     {
         var result = await _uow.ExecuteAsync(async token =>
         {
-            await AddGoalAsync("outer", token);
+            AddGoal("outer");
 
             // Внутренний уровень — savepoint: его откат не должен рушить внешнюю транзакцию.
-            var inner = await _uow.ExecuteAsync(async innerToken =>
+            var inner = await _uow.ExecuteAsync(innerToken =>
             {
-                await AddGoalAsync("inner", innerToken);
-                return Result.Conflict("inner failed");
+                AddGoal("inner");
+                return Task.FromResult(Result.Conflict("inner failed"));
             }, token);
 
             inner.IsSuccess.Should().BeFalse();
@@ -131,10 +160,10 @@ public class UnitOfWorkTests : IAsyncLifetime
     {
         var result = await _uow.ExecuteAsync(async token =>
         {
-            var inner = await _uow.ExecuteAsync(async innerToken =>
+            var inner = await _uow.ExecuteAsync(innerToken =>
             {
-                await AddGoalAsync("inner", innerToken);
-                return Result.Ok();
+                AddGoal("inner");
+                return Task.FromResult(Result.Ok());
             }, token);
 
             inner.IsSuccess.Should().BeTrue();
@@ -204,7 +233,7 @@ public class UnitOfWorkTests : IAsyncLifetime
     public async Task DisposeAsync_RollsBackDanglingTransaction()
     {
         await _uow.BeginTransactionAsync();
-        await AddGoalAsync("dangling");
+        AddGoal("dangling");
 
         await _uow.DisposeAsync();
 
@@ -212,7 +241,8 @@ public class UnitOfWorkTests : IAsyncLifetime
         (await CountGoalsAsync()).Should().Be(0);
     }
 
-    private async Task AddGoalAsync(string name, CancellationToken ct = default)
+    /// <summary>Имитирует репозиторий: только накапливает изменение, не сохраняет.</summary>
+    private void AddGoal(string name)
     {
         _db.SavingsGoals.Add(new SavingsGoalEntity
         {
@@ -223,8 +253,6 @@ public class UnitOfWorkTests : IAsyncLifetime
             Target = 1000,
             Current = 0
         });
-
-        await _db.SaveChangesAsync(ct);
     }
 
     private Task<int> CountGoalsAsync()

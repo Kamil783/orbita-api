@@ -18,6 +18,8 @@ public sealed class UnitOfWork(OrbitaDbContext db, ILogger<UnitOfWork> logger) :
     private IDbContextTransaction? _transaction;
     private int _savepointCounter;
 
+    public Task<int> SaveChangesAsync(CancellationToken ct = default) => db.SaveChangesAsync(ct);
+
     public async Task BeginTransactionAsync(CancellationToken ct = default)
     {
         if (_transaction is null)
@@ -26,6 +28,10 @@ public sealed class UnitOfWork(OrbitaDbContext db, ILogger<UnitOfWork> logger) :
             _scopes.Push(new Scope(null, _afterCommit.Count));
             return;
         }
+
+        // Изменения, накопленные внешним уровнем, отправляем до создания точки возврата:
+        // иначе откат вложенного уровня (он сбрасывает трекер) выбросил бы и их.
+        await db.FlushBeforeSetBasedAsync(ct);
 
         var savepoint = $"uow_{++_savepointCounter}";
         await _transaction.CreateSavepointAsync(savepoint, ct);
@@ -75,9 +81,9 @@ public sealed class UnitOfWork(OrbitaDbContext db, ILogger<UnitOfWork> logger) :
         if (scope.Savepoint is null)
             await DisposeTransactionAsync();
 
-        // Репозитории сохраняют изменения сами, поэтому к моменту отката трекер уже считает
-        // сущности сохранёнными. После ROLLBACK эти значения не соответствуют БД —
-        // сбрасываем трекер, чтобы следующие чтения шли за свежими данными.
+        // Сбрасываем трекер: несохранённые изменения этого уровня больше не нужны, а уже
+        // отправленные после ROLLBACK не соответствуют БД. Изменения внешнего уровня при
+        // откате к savepoint не теряются — они отправлены до его создания.
         db.ChangeTracker.Clear();
     }
 
@@ -102,6 +108,19 @@ public sealed class UnitOfWork(OrbitaDbContext db, ILogger<UnitOfWork> logger) :
 
     public async ValueTask DisposeAsync()
     {
+        // Диагностика забытого сохранения: репозитории сами не пишут, поэтому
+        // неотправленные изменения на этом моменте — потерянная запись.
+        if (db.ChangeTracker.HasChanges())
+        {
+            var pending = db.ChangeTracker.Entries()
+                .Count(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted);
+
+            logger.LogError(
+                "UnitOfWork disposed with {Count} unsaved change(s); they are discarded. " +
+                "The write path is missing a SaveChangesAsync/ExecuteAsync call.",
+                pending);
+        }
+
         if (_transaction is null)
             return;
 
@@ -145,9 +164,14 @@ public sealed class UnitOfWork(OrbitaDbContext db, ILogger<UnitOfWork> logger) :
                 var result = await action(ct);
 
                 if (result.IsSuccess)
+                {
+                    await SaveChangesAsync(ct);
                     await CommitAsync(ct);
+                }
                 else
+                {
                     await RollbackAsync(ct);
+                }
 
                 return result;
             }

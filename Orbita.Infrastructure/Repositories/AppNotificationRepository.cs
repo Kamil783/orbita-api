@@ -30,27 +30,20 @@ public class AppNotificationRepository(OrbitaDbContext db) : IAppNotificationRep
         return e?.ToDomain();
     }
 
-    public async Task AddAsync(AppNotification notification, CancellationToken ct = default)
+    public Task AddAsync(AppNotification notification, CancellationToken ct = default)
     {
         db.AppNotifications.Add(notification.ToEntity());
-        await db.SaveChangesAsync(ct);
+        return Task.CompletedTask;
     }
 
     public async Task<bool> MarkAsReadAsync(AppNotificationId id, Guid userId, CancellationToken ct = default)
     {
-        var entity = await db.AppNotifications
-            .FirstOrDefaultAsync(x => x.Id == id.Id && x.UserId == userId, ct);
+        // Set-based UPDATE: применяется сразу, вызывающему не нужен SaveChanges.
+        var affected = await db.AppNotifications
+            .Where(x => x.Id == id.Id && x.UserId == userId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.Read, true), ct);
 
-        if (entity is null)
-            return false;
-
-        if (!entity.Read)
-        {
-            entity.Read = true;
-            await db.SaveChangesAsync(ct);
-        }
-
-        return true;
+        return affected > 0;
     }
 
     public async Task MarkAllAsReadAsync(Guid userId, CancellationToken ct = default)

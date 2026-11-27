@@ -3,12 +3,21 @@ using Orbita.Application.Models.Results;
 namespace Orbita.Application.Abstractions;
 
 /// <summary>
-/// Границы транзакции для сценариев, которые пишут в несколько агрегатов.
+/// Граница изменения данных. Репозитории только накапливают изменения — записью
+/// управляет вызывающий код: <see cref="SaveChangesAsync"/> для одного агрегата,
+/// <see cref="ExecuteAsync{T}"/> когда нужна транзакция на несколько агрегатов.
 /// Вложенные уровни поддерживаются: внутренний открывает savepoint, поэтому его
 /// откат не рушит внешнюю транзакцию.
 /// </summary>
 public interface IUnitOfWork
 {
+    /// <summary>
+    /// Сбрасывает накопленные репозиториями изменения одним пакетом. Без активной
+    /// транзакции SaveChanges сам по себе атомарен, поэтому для правки одного агрегата
+    /// транзакция не нужна.
+    /// </summary>
+    Task<int> SaveChangesAsync(CancellationToken ct = default);
+
     /// <summary>
     /// Открывает транзакцию — или savepoint, если транзакция уже открыта на этом scope.
     /// </summary>
@@ -27,8 +36,9 @@ public interface IUnitOfWork
     Task RollbackAsync(CancellationToken ct = default);
 
     /// <summary>
-    /// Выполняет <paramref name="action"/> в транзакции: коммит при успешном
-    /// <see cref="Result"/>, откат при неуспешном или при исключении.
+    /// Выполняет <paramref name="action"/> в транзакции: при успешном <see cref="Result"/>
+    /// сохраняет накопленные изменения и коммитит, при неуспешном или при исключении — откатывает.
+    /// Вызывать <see cref="SaveChangesAsync"/> внутри не нужно.
     /// </summary>
     Task<Result<T>> ExecuteAsync<T>(Func<CancellationToken, Task<Result<T>>> action, CancellationToken ct = default);
 

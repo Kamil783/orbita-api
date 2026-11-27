@@ -1,4 +1,5 @@
-﻿using Orbita.Application.Abstractions.Gateways;
+﻿using Orbita.Application.Abstractions;
+using Orbita.Application.Abstractions.Gateways;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Dto;
@@ -8,7 +9,10 @@ using Orbita.Domain.Entities;
 
 namespace Orbita.Application.Services;
 
-public class UserService(IIdentityUserGateway gateway, IUserProfileRepository repository) : IUserService
+public class UserService(
+    IIdentityUserGateway gateway,
+    IUserProfileRepository repository,
+    IUnitOfWork unitOfWork) : IUserService
 {
     public async Task<Result<UserDataResponse>> GetDataAsync(Guid userId, CancellationToken ct = default)
     {
@@ -33,6 +37,7 @@ public class UserService(IIdentityUserGateway gateway, IUserProfileRepository re
         {
             profile = profile.SetAvatar(bytes, contentType);
             await repository.UpdateAsync(profile, ct);
+            await unitOfWork.SaveChangesAsync(ct);
         }
         catch (Exception ex)
         {
@@ -53,6 +58,7 @@ public class UserService(IIdentityUserGateway gateway, IUserProfileRepository re
         {
             profile = profile.RemoveAvatar();
             await repository.UpdateAsync(profile, ct);
+            await unitOfWork.SaveChangesAsync(ct);
         }
         catch (Exception ex)
         {

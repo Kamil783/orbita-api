@@ -28,7 +28,6 @@ public class RecurringPaymentRepository(OrbitaDbContext db) : IRecurringPaymentR
     {
         var entity = payment.ToEntity();
         await db.RecurringPayments.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -44,7 +43,6 @@ public class RecurringPaymentRepository(OrbitaDbContext db) : IRecurringPaymentR
         entity.CategoryId = payment.CategoryId?.Id;
         entity.UpdatedAt = payment.UpdatedAt;
 
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -54,7 +52,6 @@ public class RecurringPaymentRepository(OrbitaDbContext db) : IRecurringPaymentR
         if (entity is not null)
         {
             db.RecurringPayments.Remove(entity);
-            await db.SaveChangesAsync(ct);
         }
     }
 }

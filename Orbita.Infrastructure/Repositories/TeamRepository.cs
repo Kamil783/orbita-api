@@ -40,7 +40,6 @@ public class TeamRepository(OrbitaDbContext db) : ITeamRepository
         };
 
         await db.Teams.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
 
         return team;
     }
@@ -57,7 +56,6 @@ public class TeamRepository(OrbitaDbContext db) : ITeamRepository
         if (user is not null)
         {
             user.TeamId = teamId;
-            await db.SaveChangesAsync(ct);
         }
     }
 

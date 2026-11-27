@@ -20,7 +20,6 @@ public class SpendingLimitRepository(OrbitaDbContext db) : ISpendingLimitReposit
     {
         var entity = limit.ToEntity();
         await db.SpendingLimits.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -40,7 +39,6 @@ public class SpendingLimitRepository(OrbitaDbContext db) : ISpendingLimitReposit
             entity.WeeklyLimit = limit.WeeklyLimit;
         }
 
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 }

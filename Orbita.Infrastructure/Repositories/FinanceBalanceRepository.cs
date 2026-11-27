@@ -30,10 +30,15 @@ public class FinanceBalanceRepository(OrbitaDbContext db) : IFinanceBalanceRepos
     {
         var entity = balance.ToEntity();
         await db.FinanceBalances.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
+    /// <remarks>
+    /// Единственный метод-исключение, который пишет сам: строка баланса должна существовать
+    /// до того, как денежная операция откроет транзакцию, а обработка гонки на INSERT
+    /// требует немедленного SaveChanges. Вызывается первым шагом сценария, поэтому
+    /// посторонних несохранённых изменений в трекере на этот момент нет.
+    /// </remarks>
     public async Task<FinanceBalance> EnsureAsync(Guid teamId, CancellationToken ct = default)
     {
         var existing = await GetAsync(teamId, ct);
@@ -42,12 +47,15 @@ public class FinanceBalanceRepository(OrbitaDbContext db) : IFinanceBalanceRepos
 
         try
         {
-            return await CreateAsync(FinanceBalance.Create(new TeamId(teamId)), ct);
+            var created = await CreateAsync(FinanceBalance.Create(new TeamId(teamId)), ct);
+            await db.SaveChangesAsync(ct);
+            return created;
         }
         catch (DbUpdateException)
         {
             // Гонка на первой операции команды: строку успел создать параллельный запрос.
-            db.ChangeTracker.Clear();
+            // Отцепляем только неудавшуюся вставку, чужие изменения не трогаем.
+            db.DetachTracked<Entities.FinanceBalanceEntity>(x => x.TeamId == teamId);
 
             return await GetAsync(teamId, ct)
                    ?? throw new InvalidOperationException(
@@ -58,6 +66,8 @@ public class FinanceBalanceRepository(OrbitaDbContext db) : IFinanceBalanceRepos
     public async Task<FinanceBalance?> AdjustAsync(Guid teamId, long delta, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
+
+        await db.FlushBeforeSetBasedAsync(ct);
 
         var affected = await db.FinanceBalances
             .Where(x => x.TeamId == teamId)
@@ -72,6 +82,8 @@ public class FinanceBalanceRepository(OrbitaDbContext db) : IFinanceBalanceRepos
     public async Task<bool> CloseMonthAsync(Guid teamId, DateTime currentMonthStart, CancellationToken ct = default)
     {
         var now = DateTime.UtcNow;
+
+        await db.FlushBeforeSetBasedAsync(ct);
 
         // Balance намеренно не трогаем, а перенос делаем одним UPDATE — так параллельная
         // денежная операция не может быть затёрта записью абсолютного значения.

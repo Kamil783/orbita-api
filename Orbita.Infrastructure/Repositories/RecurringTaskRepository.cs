@@ -29,7 +29,6 @@ public class RecurringTaskRepository(OrbitaDbContext db) : IRecurringTaskReposit
     {
         var entity = task.ToEntity();
         await db.RecurringTasks.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -47,7 +46,6 @@ public class RecurringTaskRepository(OrbitaDbContext db) : IRecurringTaskReposit
         entity.LastOverdueNotifiedAt = task.LastOverdueNotifiedAt;
         entity.UpdatedAt = task.UpdatedAt;
 
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -57,7 +55,6 @@ public class RecurringTaskRepository(OrbitaDbContext db) : IRecurringTaskReposit
         if (entity is not null)
         {
             db.RecurringTasks.Remove(entity);
-            await db.SaveChangesAsync(ct);
         }
     }
 

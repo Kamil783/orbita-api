@@ -43,17 +43,20 @@ public class BacklogTaskService(
             progressPct: command.ProgressPct,
             assignees: command.AssigneeIds.Select(x => new UserId(x)));
 
-        var result = await backlogRepository.CreateAsync(task, ct);
-
         // Уведомляем всех назначенных, кроме самого инициатора.
         var newAssignees = command.AssigneeIds
             .Where(id => id != currentUserId)
             .Distinct()
             .ToList();
 
-        await NotifyAssignedAsync(newAssignees, result, ct);
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            var result = await backlogRepository.CreateAsync(task, token);
 
-        return Result<BacklogTask>.Ok(result);
+            await NotifyAssignedAsync(newAssignees, result, token);
+
+            return Result<BacklogTask>.Ok(result);
+        }, ct);
     }
 
     public async Task<Result<BacklogTask>> UpdateAsync(Guid userId, Guid backlogTaskId, UpdateBacklogTaskCommand command, CancellationToken ct = default)
@@ -253,6 +256,7 @@ public class BacklogTaskService(
         backlogTask.SetCompleted(done);
         await backlogRepository.UpdateAsync(backlogTask, ct);
 
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 
@@ -273,6 +277,8 @@ public class BacklogTaskService(
             description: description);
 
         var created = await backlogRepository.AddTimeEntryAsync(entry, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<TimeEntry>.Ok(created);
     }
 
@@ -290,6 +296,7 @@ public class BacklogTaskService(
         if (!deleted)
             return Result.NotFound("Time entry not found.");
 
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 }

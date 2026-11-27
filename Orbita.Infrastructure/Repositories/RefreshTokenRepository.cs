@@ -8,7 +8,7 @@ namespace Orbita.Infrastructure.Repositories;
 
 public class RefreshTokenRepository(OrbitaDbContext db) : IRefreshTokenRepository
 {
-    public async Task AddAsync(string token, Guid userId, DateTime expiresAt, CancellationToken ct = default)
+    public Task AddAsync(string token, Guid userId, DateTime expiresAt, CancellationToken ct = default)
     {
         var entity = new RefreshTokenEntity
         {
@@ -21,7 +21,7 @@ public class RefreshTokenRepository(OrbitaDbContext db) : IRefreshTokenRepositor
         };
 
         db.RefreshTokens.Add(entity);
-        await db.SaveChangesAsync(ct);
+        return Task.CompletedTask;
     }
 
     public async Task<RefreshTokenData?> GetByTokenAsync(string token, CancellationToken ct = default)

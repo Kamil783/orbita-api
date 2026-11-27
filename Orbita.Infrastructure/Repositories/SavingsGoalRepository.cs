@@ -29,7 +29,6 @@ public class SavingsGoalRepository(OrbitaDbContext db) : ISavingsGoalRepository
     {
         var entity = goal.ToEntity();
         await db.SavingsGoals.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -38,6 +37,8 @@ public class SavingsGoalRepository(OrbitaDbContext db) : ISavingsGoalRepository
     {
         // Условие x.Current <= target страхует от параллельного пополнения между
         // проверкой в домене и этим UPDATE.
+        await db.FlushBeforeSetBasedAsync(ct);
+
         var affected = await db.SavingsGoals
             .Where(x => x.Id == id && x.Current <= target)
             .ExecuteUpdateAsync(s => s
@@ -50,6 +51,8 @@ public class SavingsGoalRepository(OrbitaDbContext db) : ISavingsGoalRepository
 
     public async Task<SavingsGoal?> AdjustCurrentAsync(Guid id, long delta, CancellationToken ct = default)
     {
+        await db.FlushBeforeSetBasedAsync(ct);
+
         var affected = await db.SavingsGoals
             .Where(x => x.Id == id && x.Current + delta >= 0)
             .ExecuteUpdateAsync(s => s
@@ -65,7 +68,6 @@ public class SavingsGoalRepository(OrbitaDbContext db) : ISavingsGoalRepository
         if (entity is not null)
         {
             db.SavingsGoals.Remove(entity);
-            await db.SaveChangesAsync(ct);
         }
     }
 }

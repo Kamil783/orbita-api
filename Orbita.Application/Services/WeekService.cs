@@ -1,3 +1,4 @@
+using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
@@ -10,7 +11,8 @@ public class WeekService(
     IWeekRepository weekRepository,
     IBacklogTaskRepository backlogTaskRepository,
     ITodoItemRepository todoItemRepository,
-    ITeamProvider teamProvider) : IWeekService
+    ITeamProvider teamProvider,
+    IUnitOfWork unitOfWork) : IWeekService
 {
     public async Task<Result<Week>> CreateNewWeekAsync(Guid userId, DateTime startDate, DateTime endDate, CancellationToken ct = default)
     {
@@ -66,50 +68,53 @@ public class WeekService(
     {
         var currentWeek = await weekRepository.GetCurrentAsync(teamId, ct);
 
-        if (currentWeek is not null)
+        if (currentWeek is not null &&
+            currentWeek.StartDate.Date == startDate.Date &&
+            currentWeek.EndDate.Date == endDate.Date)
         {
-            if (currentWeek.StartDate.Date == startDate.Date &&
-                currentWeek.EndDate.Date == endDate.Date)
+            return Result<Week>.Conflict("Week already exist.");
+        }
+
+        // Закрытие прошлой недели, архивация задач и создание новой — одна транзакция:
+        // частично выполненный перенос оставил бы команду без текущей недели.
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            if (currentWeek is not null)
             {
-                return Result<Week>.Conflict("Week already exist.");
+                currentWeek.Archive();
+                await weekRepository.UpdateAsync(currentWeek, token);
             }
 
-            currentWeek.Archive();
-            await weekRepository.UpdateAsync(currentWeek, ct);
-        }
+            var newWeek = Week.Create(
+                creatorId: creatorId is null ? null : new UserId(creatorId.Value),
+                teamId: new TeamId(teamId),
+                startDate: startDate,
+                endDate: endDate);
 
-        var newWeek = Week.Create(
-            creatorId: creatorId is null ? null : new UserId(creatorId.Value),
-            teamId: new TeamId(teamId),
-            startDate: startDate,
-            endDate: endDate);
+            var inWeekTasks = await backlogTaskRepository.GetByTeamAsync(teamId, token);
 
-        var inWeekTasks = await backlogTaskRepository.GetByTeamAsync(teamId, ct);
+            var tasksToArchiveIds = inWeekTasks
+                .Where(t => t.InWeek && t.IsCompleted)
+                .Select(t => t.Id.Id)
+                .ToList();
 
-        var tasksToArchive = inWeekTasks
-            .Where(t => t.InWeek && t.IsCompleted)
-            .ToList();
+            var todoItemsToDelete = await todoItemRepository
+                .GetByBacklogIdBatchAsync(tasksToArchiveIds, token);
 
-        var tasksToArchiveIds = tasksToArchive
-            .Select(t => t.Id.Id)
-            .ToList();
+            await todoItemRepository.DeleteBatchAsync(
+                todoItemsToDelete.Select(i => i.Id.Id),
+                token);
 
-        var todoItemsToDelete = await todoItemRepository
-            .GetByBacklogIdBatchAsync(tasksToArchiveIds, ct);
+            await backlogTaskRepository.ArchiveBatchAsync(tasksToArchiveIds, token);
 
-        await todoItemRepository.DeleteBatchAsync(
-            todoItemsToDelete.Select(i => i.Id.Id),
-            ct);
+            foreach (var task in inWeekTasks.Where(t => t.InWeek && !t.IsCompleted))
+            {
+                newWeek.AddTask(task.Id);
+            }
 
-        await backlogTaskRepository.ArchiveBatchAsync(tasksToArchiveIds, ct);
+            var created = await weekRepository.CreateAsync(newWeek, token);
 
-        foreach (var task in inWeekTasks.Where(t => t.InWeek && !t.IsCompleted))
-        {
-            newWeek.AddTask(task.Id);
-        }
-
-        var created = await weekRepository.CreateAsync(newWeek, ct);
-
-        return Result<Week>.Ok(created);
+            return Result<Week>.Ok(created);
+        }, ct);
     }
 }

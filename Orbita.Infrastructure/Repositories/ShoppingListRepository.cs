@@ -31,7 +31,6 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
     {
         var entity = list.ToEntity();
         await db.ShoppingLists.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -45,7 +44,6 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
         entity.Name = list.Name;
         entity.Pinned = list.Pinned;
         entity.IsFromBalance = list.IsFromBalance;
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -55,7 +53,6 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
         if (entity is not null)
         {
             db.ShoppingLists.Remove(entity);
-            await db.SaveChangesAsync(ct);
         }
     }
 
@@ -63,7 +60,6 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
     {
         var entity = item.ToEntity();
         await db.ShoppingListItems.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -83,7 +79,6 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
         entity.Bought = item.Bought;
         entity.Order = item.Order;
         entity.FinanceTransactionId = item.FinanceTransactionId?.Id;
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -93,7 +88,6 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
         if (entity is not null)
         {
             db.ShoppingListItems.Remove(entity);
-            await db.SaveChangesAsync(ct);
         }
     }
 
@@ -120,6 +114,5 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
                 entity.Order = i;
         }
 
-        await db.SaveChangesAsync(ct);
     }
 }

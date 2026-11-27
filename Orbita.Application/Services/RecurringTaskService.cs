@@ -1,3 +1,4 @@
+using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
@@ -8,7 +9,8 @@ namespace Orbita.Application.Services;
 
 public class RecurringTaskService(
     IRecurringTaskRepository recurringTaskRepository,
-    ITeamProvider teamProvider) : IRecurringTaskService
+    ITeamProvider teamProvider,
+    IUnitOfWork unitOfWork) : IRecurringTaskService
 {
     public async Task<Result<List<RecurringTask>>> GetAsync(Guid userId, CancellationToken ct = default)
     {
@@ -42,6 +44,8 @@ public class RecurringTaskService(
         }
 
         var created = await recurringTaskRepository.CreateAsync(task, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<RecurringTask>.Ok(created);
     }
 
@@ -74,6 +78,8 @@ public class RecurringTaskService(
         }
 
         var updated = await recurringTaskRepository.UpdateAsync(task, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result<RecurringTask>.Ok(updated);
     }
 
@@ -89,6 +95,8 @@ public class RecurringTaskService(
             return Result.Forbidden("Access denied.");
 
         await recurringTaskRepository.DeleteAsync(taskId, ct);
+
+        await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();
     }
 }

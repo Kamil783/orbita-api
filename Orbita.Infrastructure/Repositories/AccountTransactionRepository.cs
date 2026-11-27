@@ -38,7 +38,6 @@ public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransact
     {
         var entity = transaction.ToEntity();
         await db.AccountTransactions.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -53,7 +52,6 @@ public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransact
         entity.Amount = transaction.Amount;
         entity.CreatedAt = transaction.CreatedAt;
 
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -63,7 +61,6 @@ public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransact
         if (entity is not null)
         {
             db.AccountTransactions.Remove(entity);
-            await db.SaveChangesAsync(ct);
         }
     }
 }
