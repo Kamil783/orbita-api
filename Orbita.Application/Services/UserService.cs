@@ -9,10 +9,7 @@ using Orbita.Domain.Entities;
 
 namespace Orbita.Application.Services;
 
-public class UserService(
-    IIdentityUserGateway gateway,
-    IUserProfileRepository repository,
-    IUnitOfWork unitOfWork) : IUserService
+public class UserService(IIdentityUserGateway gateway, IUserProfileRepository repository, IUnitOfWork unitOfWork) : IUserService
 {
     public async Task<Result<UserDataResponse>> GetDataAsync(Guid userId, CancellationToken ct = default)
     {

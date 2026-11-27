@@ -4,10 +4,8 @@ using Orbita.Domain.Enums;
 namespace Orbita.Application.Abstractions.Services;
 
 /// <summary>
-/// Запись уведомления накапливается как обычное изменение и сохраняется вместе с работой
-/// вызывающего, поэтому вызывать методы нужно внутри его пути записи
-/// (<see cref="IUnitOfWork.ExecuteAsync{T}"/> или до <see cref="IUnitOfWork.SaveChangesAsync"/>).
-/// Пуш в хаб уходит только после коммита.
+/// Сохраняет уведомление вместе с изменениями вызывающего кода через IUnitOfWork.
+/// Отправка в хаб откладывается до коммита активной транзакции.
 /// </summary>
 public interface INotificationDispatcher
 {
@@ -15,7 +13,7 @@ public interface INotificationDispatcher
 
     /// <summary>
     /// Отправляет уведомление всем участникам команды. Для каждого члена создаётся отдельная запись
-    /// (собственный Id, собственный флаг Read). Опционально можно исключить одного пользователя —
+    /// (собственный Id, собственный флаг Read). Опционально можно исключить одного пользователя -
     /// например, инициатора действия, чтобы он не получал уведомление о собственных изменениях.
     /// </summary>
     Task<IReadOnlyList<AppNotificationResponse>> SendToTeamAsync(

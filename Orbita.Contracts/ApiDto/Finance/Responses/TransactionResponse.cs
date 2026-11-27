@@ -8,6 +8,8 @@ public sealed class TransactionResponse
     public string Date { get; init; } = default!;
     public long Amount { get; init; }
     public long Timestamp { get; init; }
-    /// <summary>"personal" | "shared" | "team". Вычисляется относительно текущего пользователя.</summary>
+    /// <summary>
+    /// "personal" | "shared" | "team". Вычисляется относительно текущего пользователя.
+    /// </summary>
     public string TransactionType { get; init; } = default!;
 }

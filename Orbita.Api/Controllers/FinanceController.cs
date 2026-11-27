@@ -561,8 +561,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
     }
 
     [HttpPost("recurring-payments")]
-    public async Task<IActionResult> CreateRecurringPayment(
-        [FromBody] CreateRecurringPaymentRequest request, CancellationToken ct)
+    public async Task<IActionResult> CreateRecurringPayment([FromBody] CreateRecurringPaymentRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
@@ -576,8 +575,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
     }
 
     [HttpPatch("recurring-payments/{id:guid}")]
-    public async Task<IActionResult> UpdateRecurringPayment(
-        Guid id, [FromBody] UpdateRecurringPaymentRequest request, CancellationToken ct)
+    public async Task<IActionResult> UpdateRecurringPayment(Guid id, [FromBody] UpdateRecurringPaymentRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
@@ -665,8 +663,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
     }
 
     [HttpPost("planned-purchases")]
-    public async Task<IActionResult> CreatePlannedPurchase(
-        [FromBody] CreatePlannedPurchaseRequest request, CancellationToken ct)
+    public async Task<IActionResult> CreatePlannedPurchase([FromBody] CreatePlannedPurchaseRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
@@ -709,8 +706,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
     }
 
     [HttpPatch("planned-purchases/{id:guid}")]
-    public async Task<IActionResult> UpdatePlannedPurchase(
-        Guid id, [FromBody] UpdatePlannedPurchaseRequest request, CancellationToken ct)
+    public async Task<IActionResult> UpdatePlannedPurchase(Guid id, [FromBody] UpdatePlannedPurchaseRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();

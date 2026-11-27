@@ -65,9 +65,8 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
     }
 
     /// <remarks>
-    /// Полностью set-based: удаление и сдвиг SortOrder применяются сразу и в одной
-    /// транзакции, поэтому SaveChanges от вызывающего не требуется. Смешивать здесь
-    /// трекер с ExecuteUpdate нельзя — отложенное удаление ушло бы в чужую транзакцию.
+    /// Удаляет карточку и уплотняет порядок одной транзакцией.
+    /// Изменения применяются сразу; SaveChanges от вызывающего кода не требуется.
     /// </remarks>
     public async Task DeleteAsync(Guid id, CancellationToken ct = default)
     {

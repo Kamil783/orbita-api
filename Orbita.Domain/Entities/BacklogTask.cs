@@ -21,7 +21,7 @@ public class BacklogTask
     public int? ProgressPct { get; private set; }
 
     /// <summary>
-    /// Когда был отправлен Alert о просрочке. null — ещё не отправлялся.
+    /// Когда был отправлен Alert о просрочке. null - ещё не отправлялся.
     /// Сбрасывается при изменении DueDate, чтобы повторно уведомить, если задача снова станет просроченной.
     /// </summary>
     public DateTime? OverdueNotifiedAt { get; private set; }

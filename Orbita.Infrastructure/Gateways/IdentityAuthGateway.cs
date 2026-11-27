@@ -7,10 +7,7 @@ using Orbita.Infrastructure.Persistence;
 
 namespace Orbita.Infrastructure.Gateways;
 
-public class IdentityAuthGateway(
-    UserManager<UserEntity> userManager,
-    SignInManager<UserEntity> signInManager,
-    OrbitaDbContext db) : IIdentityAuthGateway
+public class IdentityAuthGateway(UserManager<UserEntity> userManager, SignInManager<UserEntity> signInManager, OrbitaDbContext db) : IIdentityAuthGateway
 {
     public async Task<AuthUserData?> FindByEmailAsync(string email, CancellationToken ct = default)
     {

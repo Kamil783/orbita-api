@@ -131,8 +131,7 @@ public class AccountService(
         return Result<AccountsTotal>.Ok(new AccountsTotal(total, items));
     }
 
-    public async Task<Result<List<AccountTransaction>>> GetTransactionsAsync(
-        Guid userId, Guid? accountId, CancellationToken ct = default)
+    public async Task<Result<List<AccountTransaction>>> GetTransactionsAsync(Guid userId, Guid? accountId, CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
 

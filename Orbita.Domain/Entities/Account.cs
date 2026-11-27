@@ -5,7 +5,7 @@ namespace Orbita.Domain.Entities;
 /// <summary>
 /// Дополнительный счёт пользователя в произвольной валюте. Принадлежит команде
 /// (как и FinanceBalance), но создатель фиксируется отдельно. Баланс хранится как
-/// decimal(28,8) — хватает и для фиата (до 2 знаков), и для крипты (до 8).
+/// decimal(28,8) - хватает и для фиата (до 2 знаков), и для крипты (до 8).
 /// </summary>
 public class Account
 {
@@ -20,8 +20,7 @@ public class Account
 
     private Account() { }
 
-    public static Account Create(
-        UserId creatorId, TeamId teamId, string name, string currencyCode, decimal balance)
+    public static Account Create(UserId creatorId, TeamId teamId, string name, string currencyCode, decimal balance)
     {
         ValidateName(name);
         ValidateCurrencyCode(currencyCode);

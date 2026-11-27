@@ -5,9 +5,7 @@ using Orbita.Application.Abstractions.Jobs;
 
 namespace Orbita.Infrastructure.Jobs;
 
-public class DailyTaskRunnerService(
-    IServiceScopeFactory scopeFactory,
-    ILogger<DailyTaskRunnerService> logger) : BackgroundService
+public class DailyTaskRunnerService(IServiceScopeFactory scopeFactory, ILogger<DailyTaskRunnerService> logger) : BackgroundService
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(1);
 

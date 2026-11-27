@@ -28,12 +28,7 @@ public class Team
         };
     }
 
-    public static Team Restore(
-        Guid id,
-        string name,
-        DateTime createdAt,
-        DateTime updatedAt,
-        IEnumerable<UserProfile> teamMembers)
+    public static Team Restore(Guid id, string name, DateTime createdAt, DateTime updatedAt, IEnumerable<UserProfile> teamMembers)
     {
         var team = new Team
         {

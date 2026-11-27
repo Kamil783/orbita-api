@@ -7,10 +7,7 @@ using Orbita.Domain.ValueObjects;
 
 namespace Orbita.Application.Services;
 
-public class RecurringTaskService(
-    IRecurringTaskRepository recurringTaskRepository,
-    ITeamProvider teamProvider,
-    IUnitOfWork unitOfWork) : IRecurringTaskService
+public class RecurringTaskService(IRecurringTaskRepository recurringTaskRepository, ITeamProvider teamProvider, IUnitOfWork unitOfWork) : IRecurringTaskService
 {
     public async Task<Result<List<RecurringTask>>> GetAsync(Guid userId, CancellationToken ct = default)
     {

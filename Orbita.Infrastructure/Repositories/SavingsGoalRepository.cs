@@ -32,8 +32,7 @@ public class SavingsGoalRepository(OrbitaDbContext db) : ISavingsGoalRepository
         return entity.ToDomain();
     }
 
-    public async Task<SavingsGoal?> UpdateDetailsAsync(
-        Guid id, string name, long target, CancellationToken ct = default)
+    public async Task<SavingsGoal?> UpdateDetailsAsync(Guid id, string name, long target, CancellationToken ct = default)
     {
         // Условие x.Current <= target страхует от параллельного пополнения между
         // проверкой в домене и этим UPDATE.

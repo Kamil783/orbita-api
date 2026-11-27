@@ -36,7 +36,9 @@ public class BacklogTaskRepository(OrbitaDbContext db) : IBacklogTaskRepository
         return entity.ToDomain();
     }
 
-    /// <remarks>Set-based: применяется сразу, SaveChanges от вызывающего не требует.</remarks>
+    /// <remarks>
+    /// Set-based: применяется сразу, SaveChanges от вызывающего не требует.
+    /// </remarks>
     public async Task DeleteBatchAsync(IEnumerable<Guid> id, CancellationToken ct = default)
     {
         var idList = id.ToList();

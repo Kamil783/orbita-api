@@ -9,14 +9,8 @@ using Orbita.Domain.Enums;
 namespace Orbita.Infrastructure.Jobs;
 
 /// <summary>
-/// Раз в час сканирует RecurringTask, у которых истёк день месяца, задача не выполнена
-/// и в текущие сутки ещё не отправлялось уведомление. Уведомляет создателя задачи
-/// (исполнителей у этой модели нет). Поле LastOverdueNotifiedAt гарантирует, что
-/// уведомление шлётся не чаще одного раза в сутки — DailyTaskRunnerService будет
-/// заходить сюда каждый час, но дублей не пошлёт.
-///
-/// Сброс цикла (RecurringTaskMonthlyResetJob) обнуляет LastOverdueNotifiedAt вместе
-/// с IsCompleted, чтобы новый месяц начинался «с чистого листа».
+/// Ежечасно проверяет просроченные повторяющиеся задачи и уведомляет создателя раз в сутки.
+/// Ежемесячный сброс очищает отметку об уведомлении и статус выполнения.
 /// </summary>
 public class RecurringTaskOverdueNotificationJob(
     IRecurringTaskRepository recurringTaskRepository,

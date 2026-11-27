@@ -98,8 +98,7 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
     }
 
     [HttpPost("transactions")]
-    public async Task<IActionResult> CreateTransaction(
-        [FromBody] CreateAccountTransactionRequest request, CancellationToken ct)
+    public async Task<IActionResult> CreateTransaction([FromBody] CreateAccountTransactionRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
@@ -119,8 +118,7 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
     }
 
     [HttpPatch("transactions/{id:guid}")]
-    public async Task<IActionResult> UpdateTransaction(
-        Guid id, [FromBody] UpdateAccountTransactionRequest request, CancellationToken ct)
+    public async Task<IActionResult> UpdateTransaction(Guid id, [FromBody] UpdateAccountTransactionRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();

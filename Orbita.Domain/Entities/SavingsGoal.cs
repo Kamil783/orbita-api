@@ -13,11 +13,7 @@ public class SavingsGoal
 
     private SavingsGoal() { }
 
-    public static SavingsGoal Create(
-        UserId creatorId,
-        TeamId teamId,
-        string name,
-        long target)
+    public static SavingsGoal Create(UserId creatorId, TeamId teamId, string name, long target)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name is required.", nameof(name));
@@ -36,13 +32,7 @@ public class SavingsGoal
         };
     }
 
-    public static SavingsGoal Restore(
-        SavingsGoalId id,
-        UserId creatorId,
-        TeamId teamId,
-        string name,
-        long target,
-        long current)
+    public static SavingsGoal Restore(SavingsGoalId id, UserId creatorId, TeamId teamId, string name, long target, long current)
     {
         return new SavingsGoal
         {

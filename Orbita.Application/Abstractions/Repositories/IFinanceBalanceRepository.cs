@@ -16,13 +16,13 @@ public interface IFinanceBalanceRepository
 
     /// <summary>
     /// Атомарно изменяет баланс одним UPDATE (Balance = Balance + delta), без read-modify-write,
-    /// поэтому параллельные операции не затирают друг друга. null — строки баланса нет.
+    /// поэтому параллельные операции не затирают друг друга. null - строки баланса нет.
     /// </summary>
     Task<FinanceBalance?> AdjustAsync(Guid teamId, long delta, CancellationToken ct = default);
 
     /// <summary>
     /// Закрывает месяц: переносит текущий баланс в PreviousMonthBalance, не трогая сам баланс.
-    /// Идемпотентно — повторный вызов за тот же месяц не проходит по условию.
+    /// Идемпотентно - повторный вызов за тот же месяц не проходит по условию.
     /// </summary>
     Task<bool> CloseMonthAsync(Guid teamId, DateTime currentMonthStart, CancellationToken ct = default);
 }

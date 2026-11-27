@@ -8,8 +8,12 @@ namespace Orbita.Infrastructure.Persistence;
 
 public sealed class UnitOfWork(OrbitaDbContext db, ILogger<UnitOfWork> logger) : IUnitOfWork, IAsyncDisposable
 {
-    /// <param name="Savepoint">null — внешний уровень (реальная транзакция), иначе имя savepoint.</param>
-    /// <param name="EffectsAtEntry">Сколько отложенных эффектов было зарегистрировано на входе в уровень.</param>
+    /// <param name="Savepoint">
+    /// null - внешний уровень (реальная транзакция), иначе имя savepoint.
+    /// </param>
+    /// <param name="EffectsAtEntry">
+    /// Сколько отложенных эффектов было зарегистрировано на входе в уровень.
+    /// </param>
     private readonly record struct Scope(string? Savepoint, int EffectsAtEntry);
 
     private readonly Stack<Scope> _scopes = new();
@@ -87,12 +91,10 @@ public sealed class UnitOfWork(OrbitaDbContext db, ILogger<UnitOfWork> logger) :
         db.ChangeTracker.Clear();
     }
 
-    public Task<Result<T>> ExecuteAsync<T>(
-        Func<CancellationToken, Task<Result<T>>> action, CancellationToken ct = default)
+    public Task<Result<T>> ExecuteAsync<T>(Func<CancellationToken, Task<Result<T>>> action, CancellationToken ct = default)
         => RunInTransactionAsync(action, ct);
 
-    public Task<Result> ExecuteAsync(
-        Func<CancellationToken, Task<Result>> action, CancellationToken ct = default)
+    public Task<Result> ExecuteAsync(Func<CancellationToken, Task<Result>> action, CancellationToken ct = default)
         => RunInTransactionAsync(action, ct);
 
     public async Task EnqueueAfterCommitAsync(Func<CancellationToken, Task> effect, CancellationToken ct = default)
@@ -143,8 +145,7 @@ public sealed class UnitOfWork(OrbitaDbContext db, ILogger<UnitOfWork> logger) :
         }
     }
 
-    private async Task<TResult> RunInTransactionAsync<TResult>(
-        Func<CancellationToken, Task<TResult>> action, CancellationToken ct)
+    private async Task<TResult> RunInTransactionAsync<TResult>(Func<CancellationToken, Task<TResult>> action, CancellationToken ct)
         where TResult : Result
     {
         // Внешний уровень оборачиваем в execution strategy — это единственный способ
@@ -183,7 +184,9 @@ public sealed class UnitOfWork(OrbitaDbContext db, ILogger<UnitOfWork> logger) :
         }
     }
 
-    /// <summary>Откат, который не подменяет исходное исключение своим.</summary>
+    /// <summary>
+    /// Откат, который не подменяет исходное исключение своим.
+    /// </summary>
     private async Task SafeRollbackAsync()
     {
         try

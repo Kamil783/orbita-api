@@ -4,9 +4,7 @@ using Orbita.Application.Abstractions.Repositories;
 
 namespace Orbita.Infrastructure.Jobs;
 
-public class MonthRolloverJob(
-    IFinanceBalanceRepository balanceRepository,
-    ILogger<MonthRolloverJob> logger) : IDailyJob
+public class MonthRolloverJob(IFinanceBalanceRepository balanceRepository, ILogger<MonthRolloverJob> logger) : IDailyJob
 {
     public string Name => "MonthRollover";
 

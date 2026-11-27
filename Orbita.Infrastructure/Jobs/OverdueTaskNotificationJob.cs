@@ -9,11 +9,8 @@ using Orbita.Domain.Enums;
 namespace Orbita.Infrastructure.Jobs;
 
 /// <summary>
-/// Раз в час сканирует активные задачи с просроченным DueDate, у которых ещё не было
-/// отправлено уведомление о просрочке (OverdueNotifiedAt == null), и шлёт каждому
-/// исполнителю персональный Alert. После успешной рассылки помечает задачу как
-/// уведомлённую — повторного спама не будет, пока юзер не сдвинет DueDate
-/// (тогда BacklogTask.SetDueDate сбрасывает флаг).
+/// Ежечасно уведомляет исполнителей о просроченных задачах без повторной отправки.
+/// Изменение DueDate сбрасывает отметку об уведомлении.
 /// </summary>
 public class OverdueTaskNotificationJob(
     IBacklogTaskRepository backlogTaskRepository,

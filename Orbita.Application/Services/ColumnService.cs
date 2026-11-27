@@ -8,10 +8,7 @@ using Orbita.Domain.ValueObjects;
 
 namespace Orbita.Application.Services;
 
-public class ColumnService(
-    IColumnRepository repository,
-    ITeamProvider teamProvider,
-    IUnitOfWork unitOfWork) : IColumnService
+public class ColumnService(IColumnRepository repository, ITeamProvider teamProvider, IUnitOfWork unitOfWork) : IColumnService
 {
     public async Task<Result<Column>> CreateAsync(Guid userId, string title, CancellationToken ct = default)
     {

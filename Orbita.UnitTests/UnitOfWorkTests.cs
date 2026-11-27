@@ -241,7 +241,9 @@ public class UnitOfWorkTests : IAsyncLifetime
         (await CountGoalsAsync()).Should().Be(0);
     }
 
-    /// <summary>Имитирует репозиторий: только накапливает изменение, не сохраняет.</summary>
+    /// <summary>
+    /// Имитирует репозиторий: только накапливает изменение, не сохраняет.
+    /// </summary>
     private void AddGoal(string name)
     {
         _db.SavingsGoals.Add(new SavingsGoalEntity

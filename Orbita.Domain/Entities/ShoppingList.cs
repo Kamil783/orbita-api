@@ -15,11 +15,7 @@ public class ShoppingList
 
     private ShoppingList() { }
 
-    public static ShoppingList Create(
-        UserId creatorId,
-        TeamId teamId,
-        string name,
-        bool isFromBalance)
+    public static ShoppingList Create(UserId creatorId, TeamId teamId, string name, bool isFromBalance)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name is required.", nameof(name));

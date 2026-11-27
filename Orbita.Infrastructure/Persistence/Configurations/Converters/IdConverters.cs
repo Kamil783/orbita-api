@@ -5,9 +5,7 @@ namespace Orbita.Infrastructure.Persistence.Configurations.Converters;
 
 public static class IdConverters
 {
-    public static ValueConverter<TId, Guid> GuidId<TId>(
-        Expression<Func<TId, Guid>> toProvider,
-        Expression<Func<Guid, TId>> fromProvider)
+    public static ValueConverter<TId, Guid> GuidId<TId>(Expression<Func<TId, Guid>> toProvider, Expression<Func<Guid, TId>> fromProvider)
         where TId : notnull
         => new(toProvider, fromProvider);
 

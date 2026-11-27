@@ -14,11 +14,7 @@ public class ShoppingListItem
 
     private ShoppingListItem() { }
 
-    public static ShoppingListItem Create(
-        ShoppingListId listId,
-        string name,
-        long? price,
-        int order)
+    public static ShoppingListItem Create(ShoppingListId listId, string name, long? price, int order)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name is required.", nameof(name));

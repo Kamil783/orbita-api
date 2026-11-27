@@ -12,6 +12,8 @@ public sealed class AccountTotalItemResponse
     public string Name { get; init; } = default!;
     public string CurrencyCode { get; init; } = default!;
     public decimal Balance { get; init; }
-    /// <summary>Сколько это в рублях по последнему курсу. null — для валюты нет курса.</summary>
+    /// <summary>
+    /// Сколько это в рублях по последнему курсу. null - для валюты нет курса.
+    /// </summary>
     public decimal? ConvertedRub { get; init; }
 }

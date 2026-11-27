@@ -4,7 +4,7 @@ namespace Orbita.Domain.Entities;
 
 /// <summary>
 /// Транзакция по конкретному <see cref="Account"/>. В отличие от <see cref="FinanceTransaction"/>,
-/// никогда не списывает с общего баланса команды (IsFromBalance отсутствует) — всегда меняет
+/// никогда не списывает с общего баланса команды (IsFromBalance отсутствует) - всегда меняет
 /// баланс именно привязанного счёта в его валюте.
 /// </summary>
 public class AccountTransaction
@@ -15,7 +15,9 @@ public class AccountTransaction
     public TeamId TeamId { get; private set; } = default!;
     public FinanceCategoryId? CategoryId { get; private set; }
     public string Title { get; private set; } = default!;
-    /// <summary>Знаковая сумма в валюте счёта. Отрицательная — расход, положительная — поступление.</summary>
+    /// <summary>
+    /// Знаковая сумма в валюте счёта. Отрицательная - расход, положительная - поступление.
+    /// </summary>
     public decimal Amount { get; private set; }
     public DateTime CreatedAt { get; private set; }
 

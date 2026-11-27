@@ -5,14 +5,10 @@ using Orbita.Application.Abstractions.Repositories;
 namespace Orbita.Infrastructure.Jobs;
 
 /// <summary>
-/// На старте каждого календарного месяца (UTC) сбрасывает IsCompleted у всех RecurringTask.
-/// Идемпотентно: повторные запуски в течение того же месяца ничего не делают благодаря
-/// проверке LastResetAt &gt;= начала текущего месяца. Если job не выполнялся 1-го числа
-/// (например, из-за простоя сервиса), он отработает при первом же запуске того же месяца.
+/// Сбрасывает выполнение повторяющихся задач один раз в календарный месяц по UTC.
+/// После простоя выполняет сброс при первом запуске в текущем месяце.
 /// </summary>
-public class RecurringTaskMonthlyResetJob(
-    IRecurringTaskRepository recurringTaskRepository,
-    ILogger<RecurringTaskMonthlyResetJob> logger) : IDailyJob
+public class RecurringTaskMonthlyResetJob(IRecurringTaskRepository recurringTaskRepository, ILogger<RecurringTaskMonthlyResetJob> logger) : IDailyJob
 {
     public string Name => "RecurringTaskMonthlyReset";
 

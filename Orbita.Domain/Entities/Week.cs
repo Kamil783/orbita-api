@@ -17,11 +17,7 @@ public class Week
 
     private Week() { }
 
-    public static Week Create(
-        UserId? creatorId,
-        TeamId teamId,
-        DateTime startDate,
-        DateTime endDate)
+    public static Week Create(UserId? creatorId, TeamId teamId, DateTime startDate, DateTime endDate)
     {
         if (endDate <= startDate)
             throw new ArgumentException("EndDate must be after StartDate.", nameof(endDate));

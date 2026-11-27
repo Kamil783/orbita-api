@@ -7,10 +7,7 @@ using Orbita.Domain.ValueObjects;
 
 namespace Orbita.Application.Services;
 
-public class CapacityService(
-    ITeamCapacityRepository teamCapacityRepository,
-    ITeamProvider teamProvider,
-    IUnitOfWork unitOfWork) : ICapacityService
+public class CapacityService(ITeamCapacityRepository teamCapacityRepository, ITeamProvider teamProvider, IUnitOfWork unitOfWork) : ICapacityService
 {
     public async Task<Result<TeamCapacity>> GetAsync(Guid userId, CancellationToken ct = default)
     {
@@ -27,8 +24,7 @@ public class CapacityService(
         return Result<TeamCapacity>.Ok(capacity);
     }
 
-    public async Task<Result<TeamCapacity>> UpdateAsync(
-        Guid userId, int weekdayHours, int weekendHours, CancellationToken ct = default)
+    public async Task<Result<TeamCapacity>> UpdateAsync(Guid userId, int weekdayHours, int weekendHours, CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
 

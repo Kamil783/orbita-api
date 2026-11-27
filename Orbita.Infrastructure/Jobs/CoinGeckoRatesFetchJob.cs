@@ -9,10 +9,8 @@ using Orbita.Infrastructure.ExternalServices;
 namespace Orbita.Infrastructure.Jobs;
 
 /// <summary>
-/// Тянет курсы крипты с CoinGecko (simple/price API, RUB vs_currency) в те же слоты,
-/// что и CBR-job: 07:00 / 14:00 / 20:00 UTC. Гейт по
-/// <see cref="ICurrencyRepository.GetLatestFetchedAtAsync"/> по записям с
-/// <see cref="CurrencyKind.Crypto"/> — фиатный фетч и крипто-фетч независимы.
+/// Обновляет курсы криптовалют в 07:00, 14:00 и 20:00 UTC.
+/// Пропускает обработанные слоты независимо от обновления фиатных валют.
 /// </summary>
 public class CoinGeckoRatesFetchJob(
     CoinGeckoRatesClient coinGeckoClient,

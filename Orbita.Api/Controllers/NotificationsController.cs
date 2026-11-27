@@ -9,9 +9,7 @@ using Orbita.Infrastructure.Notifications;
 namespace Orbita.Api.Controllers;
 
 [Route("api/[controller]")]
-public class NotificationsController(
-    IAppNotificationRepository repository,
-    INotificationDispatcher dispatcher) : AuthorizedControllerBase
+public class NotificationsController(IAppNotificationRepository repository, INotificationDispatcher dispatcher) : AuthorizedControllerBase
 {
     private const int DefaultLimit = 100;
 

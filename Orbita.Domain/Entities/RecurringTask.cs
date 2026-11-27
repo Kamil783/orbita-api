@@ -12,19 +12,16 @@ public class RecurringTask
     public int DayOfMonth { get; private set; }
     public bool IsCompleted { get; private set; }
     public DateTime? LastResetAt { get; private set; }
-    /// <summary>Когда было отправлено последнее уведомление о просрочке. Используется, чтобы слать не чаще одного раза в сутки.</summary>
+    /// <summary>
+    /// Когда было отправлено последнее уведомление о просрочке. Используется, чтобы слать не чаще одного раза в сутки.
+    /// </summary>
     public DateTime? LastOverdueNotifiedAt { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
     private RecurringTask() { }
 
-    public static RecurringTask Create(
-        UserId creatorId,
-        TeamId teamId,
-        string title,
-        string? description,
-        int dayOfMonth)
+    public static RecurringTask Create(UserId creatorId, TeamId teamId, string title, string? description, int dayOfMonth)
     {
         ValidateTitle(title);
         ValidateDayOfMonth(dayOfMonth);
@@ -75,12 +72,7 @@ public class RecurringTask
         };
     }
 
-    public void Update(
-        string? title,
-        string? description,
-        bool clearDescription,
-        int? dayOfMonth,
-        bool? isCompleted)
+    public void Update(string? title, string? description, bool clearDescription, int? dayOfMonth, bool? isCompleted)
     {
         if (title is not null)
         {
@@ -117,9 +109,11 @@ public class RecurringTask
         LastOverdueNotifiedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-    /// <summary>День месяца, в который задача считается «просроченной, если ещё не выполнена».
-    /// Если <see cref="DayOfMonth"/> больше количества дней в месяце <paramref name="reference"/> —
-    /// клампим до последнего дня (например, 31 в феврале → 28/29).</summary>
+    /// <summary>
+    /// День месяца, в который задача считается «просроченной, если ещё не выполнена».
+    /// Если <see cref="DayOfMonth"/> больше количества дней в месяце <paramref name="reference"/> -
+    /// клампим до последнего дня (например, 31 в феврале → 28/29).
+    /// </summary>
     public int EffectiveDueDay(DateTime reference)
     {
         var daysInMonth = DateTime.DaysInMonth(reference.Year, reference.Month);

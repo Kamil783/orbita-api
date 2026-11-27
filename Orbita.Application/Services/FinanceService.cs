@@ -638,8 +638,7 @@ public class FinanceService(
     /// Держит связанную finance-операцию в согласии с купленной позицией. Баланс правится
     /// только через операцию (её дельту), иначе сумма операции и баланс расходятся.
     /// </summary>
-    private async Task<Result> SyncBoughtItemTransactionAsync(
-        Guid userId, ShoppingListItem item, ShoppingList list, CancellationToken ct)
+    private async Task<Result> SyncBoughtItemTransactionAsync(Guid userId, ShoppingListItem item, ShoppingList list, CancellationToken ct)
     {
         if (!item.Price.HasValue)
             return Result.Ok();
@@ -741,10 +740,7 @@ public class FinanceService(
         }, ct);
     }
 
-    private async Task<List<(string Label, decimal Value)>> GetWeeklyChartDataAsync(
-        Guid teamId,
-        DateTime now,
-        CancellationToken ct)
+    private async Task<List<(string Label, decimal Value)>> GetWeeklyChartDataAsync(Guid teamId, DateTime now, CancellationToken ct)
     {
         var result = new List<(string Label, decimal Value)>();
 
@@ -825,10 +821,7 @@ public class FinanceService(
         return result;
     }
 
-    private static decimal CalculateExpenses(
-        IEnumerable<FinanceTransaction> transactions,
-        DateTime from,
-        DateTime to)
+    private static decimal CalculateExpenses(IEnumerable<FinanceTransaction> transactions, DateTime from, DateTime to)
     {
         var expenses = transactions
             .Where(t => t.CreatedAt >= from && t.CreatedAt < to && t.Amount < 0)
@@ -837,11 +830,7 @@ public class FinanceService(
         return Math.Round((decimal)expenses / 100, 2);
     }
 
-    private static long CalculateBalanceDelta(
-        bool wasFromBalance,
-        long previousAmount,
-        bool isFromBalance,
-        long currentAmount)
+    private static long CalculateBalanceDelta(bool wasFromBalance, long previousAmount, bool isFromBalance, long currentAmount)
     {
         var previousImpact = wasFromBalance ? previousAmount : 0L;
         var currentImpact = isFromBalance ? currentAmount : 0L;

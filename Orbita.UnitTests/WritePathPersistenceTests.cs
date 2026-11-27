@@ -11,9 +11,7 @@ using Orbita.Infrastructure.Services;
 namespace Orbita.UnitTests;
 
 /// <summary>
-/// Репозитории больше не сохраняют сами, поэтому запись доходит до БД только если путь
-/// заканчивается SaveChangesAsync/ExecuteAsync. Проверяем это сквозным сценарием и
-/// читаем результат отдельным DbContext — чтобы данные брались из БД, а не из трекера.
+/// Проверяет сохранение через сервисы, читая результат отдельным DbContext.
 /// </summary>
 public class WritePathPersistenceTests : IAsyncLifetime
 {
