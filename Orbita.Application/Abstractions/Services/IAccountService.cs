@@ -27,12 +27,12 @@ public interface IAccountService
 
     Task<Result<AccountTransaction>> CreateTransactionAsync(
         Guid userId, Guid accountId, Guid? categoryId,
-        string title, decimal amount, DateTime? createdAt,
+        string title, decimal amount, DateOnly? occurredOn,
         CancellationToken ct = default);
 
     Task<Result<AccountTransaction>> UpdateTransactionAsync(
         Guid userId, Guid transactionId,
-        Guid? categoryId, string? title, decimal? amount, DateTime? createdAt,
+        Guid? categoryId, string? title, decimal? amount, DateOnly? occurredOn,
         CancellationToken ct = default);
 
     Task<Result> DeleteTransactionAsync(Guid userId, Guid transactionId, CancellationToken ct = default);

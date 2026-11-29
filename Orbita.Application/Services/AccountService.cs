@@ -162,7 +162,7 @@ public class AccountService(
 
     public async Task<Result<AccountTransaction>> CreateTransactionAsync(
         Guid userId, Guid accountId, Guid? categoryId,
-        string title, decimal amount, DateTime? createdAt,
+        string title, decimal amount, DateOnly? occurredOn,
         CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
@@ -184,9 +184,7 @@ public class AccountService(
             finCategoryId = category.Id;
         }
 
-        var utc = createdAt.HasValue
-            ? DateTime.SpecifyKind(createdAt.Value, DateTimeKind.Utc)
-            : DateTime.UtcNow;
+        var operationDate = occurredOn ?? DateOnly.FromDateTime(DateTime.UtcNow);
 
         AccountTransaction transaction;
         try
@@ -198,7 +196,7 @@ public class AccountService(
                 categoryId: finCategoryId,
                 title: title,
                 amount: amount,
-                createdAt: utc);
+                occurredOn: operationDate);
         }
         catch (Exception ex)
         {
@@ -219,7 +217,7 @@ public class AccountService(
 
     public async Task<Result<AccountTransaction>> UpdateTransactionAsync(
         Guid userId, Guid transactionId,
-        Guid? categoryId, string? title, decimal? amount, DateTime? createdAt,
+        Guid? categoryId, string? title, decimal? amount, DateOnly? occurredOn,
         CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
@@ -260,8 +258,8 @@ public class AccountService(
             if (amount.HasValue)
                 transaction.SetAmount(amount.Value);
 
-            if (createdAt.HasValue)
-                transaction.SetCreatedAt(createdAt.Value);
+            if (occurredOn.HasValue)
+                transaction.SetOccurredOn(occurredOn.Value);
         }
         catch (Exception ex)
         {

@@ -19,7 +19,9 @@ public class AccountTransaction
     /// Знаковая сумма в валюте счёта. Отрицательная - расход, положительная - поступление.
     /// </summary>
     public decimal Amount { get; private set; }
+    public DateOnly OccurredOn { get; private set; }
     public DateTime CreatedAt { get; private set; }
+    public DateTime UpdatedAt { get; private set; }
 
     private AccountTransaction() { }
 
@@ -30,11 +32,12 @@ public class AccountTransaction
         FinanceCategoryId? categoryId,
         string title,
         decimal amount,
-        DateTime createdAt)
+        DateOnly occurredOn)
     {
         ValidateTitle(title);
         ValidateAmount(amount);
 
+        var now = DateTime.UtcNow;
         return new AccountTransaction
         {
             Id = new AccountTransactionId(Guid.NewGuid()),
@@ -44,7 +47,9 @@ public class AccountTransaction
             CategoryId = categoryId,
             Title = title.Trim(),
             Amount = amount,
-            CreatedAt = DateTime.SpecifyKind(createdAt, DateTimeKind.Utc)
+            OccurredOn = occurredOn,
+            CreatedAt = now,
+            UpdatedAt = now
         };
     }
 
@@ -56,7 +61,9 @@ public class AccountTransaction
         FinanceCategoryId? categoryId,
         string title,
         decimal amount,
-        DateTime createdAt)
+        DateOnly occurredOn,
+        DateTime createdAt,
+        DateTime updatedAt)
     {
         return new AccountTransaction
         {
@@ -67,7 +74,9 @@ public class AccountTransaction
             CategoryId = categoryId,
             Title = title,
             Amount = amount,
-            CreatedAt = createdAt
+            OccurredOn = occurredOn,
+            CreatedAt = createdAt,
+            UpdatedAt = updatedAt
         };
     }
 
@@ -75,18 +84,27 @@ public class AccountTransaction
     {
         ValidateTitle(title);
         Title = title.Trim();
+        UpdatedAt = DateTime.UtcNow;
     }
 
     public void SetAmount(decimal amount)
     {
         ValidateAmount(amount);
         Amount = amount;
+        UpdatedAt = DateTime.UtcNow;
     }
 
-    public void SetCategoryId(FinanceCategoryId? categoryId) => CategoryId = categoryId;
+    public void SetCategoryId(FinanceCategoryId? categoryId)
+    {
+        CategoryId = categoryId;
+        UpdatedAt = DateTime.UtcNow;
+    }
 
-    public void SetCreatedAt(DateTime createdAt) =>
-        CreatedAt = DateTime.SpecifyKind(createdAt, DateTimeKind.Utc);
+    public void SetOccurredOn(DateOnly occurredOn)
+    {
+        OccurredOn = occurredOn;
+        UpdatedAt = DateTime.UtcNow;
+    }
 
     private static void ValidateTitle(string title)
     {

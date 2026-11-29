@@ -12,7 +12,9 @@ public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransact
     {
         var entities = await db.AccountTransactions
             .Where(x => x.AccountId == accountId)
-            .OrderByDescending(x => x.CreatedAt)
+            .OrderByDescending(x => x.OccurredOn)
+            .ThenByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
             .ToListAsync(ct);
 
         return entities.Select(x => x.ToDomain()).ToList();
@@ -22,7 +24,9 @@ public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransact
     {
         var entities = await db.AccountTransactions
             .Where(x => x.TeamId == teamId)
-            .OrderByDescending(x => x.CreatedAt)
+            .OrderByDescending(x => x.OccurredOn)
+            .ThenByDescending(x => x.CreatedAt)
+            .ThenByDescending(x => x.Id)
             .ToListAsync(ct);
 
         return entities.Select(x => x.ToDomain()).ToList();
@@ -50,7 +54,8 @@ public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransact
         entity.CategoryId = transaction.CategoryId?.Id;
         entity.Title = transaction.Title;
         entity.Amount = transaction.Amount;
-        entity.CreatedAt = transaction.CreatedAt;
+        entity.OccurredOn = transaction.OccurredOn;
+        entity.UpdatedAt = transaction.UpdatedAt;
 
         return entity.ToDomain();
     }

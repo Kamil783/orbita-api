@@ -224,6 +224,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CreatorId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateOnly>("OccurredOn")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("TeamId")
                         .HasColumnType("uuid");
 
@@ -232,13 +235,16 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.HasKey("Id");
 
                     b.HasIndex("AccountId");
 
-                    b.HasIndex("AccountId", "CreatedAt");
+                    b.HasIndex("AccountId", "OccurredOn");
 
-                    b.HasIndex("TeamId", "CreatedAt");
+                    b.HasIndex("TeamId", "OccurredOn");
 
                     b.ToTable("AccountTransactions");
                 });

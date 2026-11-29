@@ -116,13 +116,17 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
+        if (!TryResolveOccurredOn(request.OccurredOn, request.Date, out var occurredOn))
+            return Result.Fail("Date and occurredOn must refer to the same calendar date.", ErrorType.Validation)
+                .ToActionResult(HttpContext);
+
         var res = await accountService.CreateTransactionAsync(
             userId,
             request.AccountId,
             request.CategoryId,
             request.Title,
             request.Amount,
-            request.Date,
+            occurredOn,
             ct);
 
         return res
@@ -136,12 +140,16 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
+        if (!TryResolveOccurredOn(request.OccurredOn, request.Date, out var occurredOn))
+            return Result.Fail("Date and occurredOn must refer to the same calendar date.", ErrorType.Validation)
+                .ToActionResult(HttpContext);
+
         var res = await accountService.UpdateTransactionAsync(
             userId, id,
             request.CategoryId,
             request.Title,
             request.Amount,
-            request.Date,
+            occurredOn,
             ct);
 
         return res
@@ -159,6 +167,13 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
         return res.ToActionResult(HttpContext);
     }
 
+    private static bool TryResolveOccurredOn(DateOnly? occurredOn, DateTime? legacyDate, out DateOnly? resolved)
+    {
+        var legacyOccurredOn = legacyDate.HasValue ? DateOnly.FromDateTime(legacyDate.Value) : (DateOnly?)null;
+        resolved = occurredOn ?? legacyOccurredOn;
+        return !occurredOn.HasValue || !legacyOccurredOn.HasValue || occurredOn == legacyOccurredOn;
+    }
+
     private static AccountTransactionResponse ToTransactionResponse(Domain.Entities.AccountTransaction t) => new()
     {
         Id = t.Id.Id.ToString(),
@@ -166,8 +181,11 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
         CategoryId = t.CategoryId?.Id.ToString(),
         Title = t.Title,
         Amount = t.Amount,
-        Date = t.CreatedAt.ToString("yyyy-MM-dd"),
-        Timestamp = new DateTimeOffset(DateTime.SpecifyKind(t.CreatedAt, DateTimeKind.Utc), TimeSpan.Zero).ToUnixTimeMilliseconds()
+        Date = t.OccurredOn.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        Timestamp = new DateTimeOffset(t.OccurredOn.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)).ToUnixTimeMilliseconds(),
+        OccurredOn = t.OccurredOn,
+        CreatedAt = new DateTimeOffset(t.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
+        UpdatedAt = new DateTimeOffset(t.UpdatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds()
     };
 
     private static AccountResponse ToResponse(Domain.Entities.Account a) => new()

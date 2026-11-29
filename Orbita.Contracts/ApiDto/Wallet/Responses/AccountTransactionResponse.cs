@@ -11,8 +11,14 @@ public sealed class AccountTransactionResponse
     /// </summary>
     public decimal Amount { get; init; }
     /// <summary>
-    /// "YYYY-MM-DD" в UTC.
+    /// Legacy alias for OccurredOn, formatted as YYYY-MM-DD.
     /// </summary>
     public string Date { get; init; } = default!;
+    /// <summary>Legacy sorting value: OccurredOn at midnight UTC, in Unix milliseconds.</summary>
     public long Timestamp { get; init; }
+    public DateOnly OccurredOn { get; init; }
+    /// <summary>Record creation time in Unix milliseconds; immutable.</summary>
+    public long CreatedAt { get; init; }
+    /// <summary>Last modification time in Unix milliseconds.</summary>
+    public long UpdatedAt { get; init; }
 }

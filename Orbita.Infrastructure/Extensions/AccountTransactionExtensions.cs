@@ -15,7 +15,9 @@ public static class AccountTransactionExtensions
         CategoryId = t.CategoryId?.Id,
         Title = t.Title,
         Amount = t.Amount,
-        CreatedAt = t.CreatedAt
+        OccurredOn = t.OccurredOn,
+        CreatedAt = t.CreatedAt,
+        UpdatedAt = t.UpdatedAt
     };
 
     public static AccountTransaction ToDomain(this AccountTransactionEntity e) =>
@@ -27,5 +29,7 @@ public static class AccountTransactionExtensions
             e.CategoryId.HasValue ? new FinanceCategoryId(e.CategoryId.Value) : null,
             e.Title,
             e.Amount,
-            e.CreatedAt);
+            e.OccurredOn,
+            e.CreatedAt,
+            e.UpdatedAt);
 }

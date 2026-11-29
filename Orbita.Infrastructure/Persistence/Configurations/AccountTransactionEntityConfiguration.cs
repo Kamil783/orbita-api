@@ -24,7 +24,9 @@ public class AccountTransactionEntityConfiguration : IEntityTypeConfiguration<Ac
             .HasColumnType("numeric(28,8)")
             .IsRequired();
 
+        b.Property(x => x.OccurredOn).HasColumnType("date").IsRequired();
         b.Property(x => x.CreatedAt).IsRequired();
+        b.Property(x => x.UpdatedAt).IsRequired();
 
         b.HasOne(x => x.Account)
             .WithMany()
@@ -32,7 +34,7 @@ public class AccountTransactionEntityConfiguration : IEntityTypeConfiguration<Ac
             .OnDelete(DeleteBehavior.Cascade);
 
         b.HasIndex(x => x.AccountId);
-        b.HasIndex(x => new { x.TeamId, x.CreatedAt });
-        b.HasIndex(x => new { x.AccountId, x.CreatedAt });
+        b.HasIndex(x => new { x.TeamId, x.OccurredOn });
+        b.HasIndex(x => new { x.AccountId, x.OccurredOn });
     }
 }
