@@ -6,6 +6,8 @@ public sealed class AccountResponse
     public string Name { get; init; } = default!;
     public string CurrencyCode { get; init; } = default!;
     public decimal Balance { get; init; }
+    public string Scope { get; init; } = default!;
+    public string? OwnerUserId { get; init; }
     public long CreatedAt { get; init; }
     public long UpdatedAt { get; init; }
 }

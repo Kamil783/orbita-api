@@ -1,5 +1,6 @@
 using Orbita.Application.Models.Results;
 using Orbita.Domain.Entities;
+using Orbita.Domain.Enums;
 
 namespace Orbita.Application.Abstractions.Services;
 
@@ -7,7 +8,7 @@ public interface IAccountService
 {
     Task<Result<List<Account>>> GetAsync(Guid userId, CancellationToken ct = default);
 
-    Task<Result<Account>> CreateAsync(Guid userId, string name, string currencyCode, decimal balance, CancellationToken ct = default);
+    Task<Result<Account>> CreateAsync(Guid userId, string name, string currencyCode, decimal balance, AccountScope scope, CancellationToken ct = default);
 
     Task<Result<Account>> UpdateAsync(
         Guid userId, Guid accountId,

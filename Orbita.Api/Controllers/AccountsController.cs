@@ -4,6 +4,7 @@ using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
 using Orbita.Contracts.ApiDto.Wallet.Requests;
 using Orbita.Contracts.ApiDto.Wallet.Responses;
+using Orbita.Domain.Enums;
 
 namespace Orbita.Api.Controllers;
 
@@ -53,7 +54,19 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        var res = await accountService.CreateAsync(userId, request.Name, request.CurrencyCode, request.Balance, ct);
+        AccountScope? scope = request.Scope switch
+        {
+            "personal" => AccountScope.Personal,
+            "shared" => AccountScope.Shared,
+            _ => null
+        };
+
+        if (scope is null)
+            return Result.Fail("Account scope must be 'personal' or 'shared'.", ErrorType.Validation)
+                .ToActionResult(HttpContext);
+
+        var res = await accountService.CreateAsync(
+            userId, request.Name, request.CurrencyCode, request.Balance, scope.Value, ct);
 
         return res
             .Map(ToResponse)
@@ -163,6 +176,13 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
         Name = a.Name,
         CurrencyCode = a.CurrencyCode,
         Balance = a.Balance,
+        Scope = a.Scope switch
+        {
+            AccountScope.Personal => "personal",
+            AccountScope.Shared => "shared",
+            _ => throw new InvalidOperationException("Invalid account scope.")
+        },
+        OwnerUserId = a.OwnerUserId?.Id.ToString(),
         CreatedAt = new DateTimeOffset(a.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
         UpdatedAt = new DateTimeOffset(a.UpdatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds()
     };

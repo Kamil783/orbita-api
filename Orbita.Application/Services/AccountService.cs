@@ -24,7 +24,7 @@ public class AccountService(
     }
 
     public async Task<Result<Account>> CreateAsync(
-        Guid userId, string name, string currencyCode, decimal balance, CancellationToken ct = default)
+        Guid userId, string name, string currencyCode, decimal balance, AccountScope scope, CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
 
@@ -41,8 +41,8 @@ public class AccountService(
                 name: name,
                 currencyCode: currency.Code,
                 balance: balance,
-                scope: AccountScope.Personal,
-                ownerUserId: new UserId(userId));
+                scope: scope,
+                ownerUserId: scope == AccountScope.Personal ? new UserId(userId) : null);
         }
         catch (Exception ex)
         {
@@ -71,7 +71,6 @@ public class AccountService(
 
         if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
             return Result<Account>.Forbidden("Only the account owner can modify this personal account.");
-        
 
         if (currencyCode is not null)
         {
@@ -152,7 +151,7 @@ public class AccountService(
                 return Result<List<AccountTransaction>>.NotFound("Account not found.");
             if (account.TeamId.Id != teamId)
                 return Result<List<AccountTransaction>>.Forbidden("Access denied.");
-        
+
             var byAccount = await accountTransactionRepository.GetByAccountAsync(accountId.Value, ct);
             return Result<List<AccountTransaction>>.Ok(byAccount);
         }
@@ -231,7 +230,6 @@ public class AccountService(
         if (transaction.TeamId.Id != teamId)
             return Result<AccountTransaction>.Forbidden("Access denied.");
 
-
         var account = await accountRepository.GetAsync(transaction.AccountId.Id, ct);
         if (account is null)
             return Result<AccountTransaction>.NotFound("Account not found.");
@@ -306,21 +304,16 @@ public class AccountService(
 
         if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
             return Result.Forbidden("Only the account owner can modify this personal account.");
-        
-        // Если счёт каким-то образом удалён до транзакции — просто удалим саму операцию.
 
         return await unitOfWork.ExecuteAsync(async token =>
         {
             await accountTransactionRepository.DeleteAsync(transactionId, token);
 
-            if (account is not null)
-            {
-                var updatedAccount = await accountRepository.AdjustBalanceAsync(
-                    account.Id.Id, -transaction.Amount, token);
+            var updatedAccount = await accountRepository.AdjustBalanceAsync(
+                account.Id.Id, -transaction.Amount, token);
 
-                if (updatedAccount is null)
-                    return Result.Conflict("Account not found.");
-            }
+            if (updatedAccount is null)
+                return Result.Conflict("Account not found.");
 
             return Result.Ok();
         }, ct);
