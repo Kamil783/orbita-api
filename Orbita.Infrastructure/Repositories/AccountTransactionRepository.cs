@@ -8,6 +8,9 @@ namespace Orbita.Infrastructure.Repositories;
 
 public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransactionRepository
 {
+    public Task<bool> HasTransactionsAsync(Guid accountId, CancellationToken ct = default) =>
+        db.AccountTransactions.AnyAsync(x => x.AccountId == accountId, ct);
+
     public async Task<List<AccountTransaction>> GetByAccountAsync(Guid accountId, CancellationToken ct = default)
     {
         var entities = await db.AccountTransactions
@@ -54,6 +57,7 @@ public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransact
         entity.CategoryId = transaction.CategoryId?.Id;
         entity.Title = transaction.Title;
         entity.Amount = transaction.Amount;
+        entity.AmountRub = transaction.AmountRub;
         entity.OccurredOn = transaction.OccurredOn;
         entity.UpdatedAt = transaction.UpdatedAt;
 

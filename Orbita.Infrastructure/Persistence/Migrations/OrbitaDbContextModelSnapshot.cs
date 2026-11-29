@@ -215,6 +215,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("Amount")
                         .HasColumnType("numeric(28,8)");
 
+                    b.Property<decimal?>("AmountRub")
+                        .HasColumnType("numeric(28,8)");
+
                     b.Property<Guid?>("CategoryId")
                         .HasColumnType("uuid");
 
@@ -224,8 +227,22 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CreatorId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<bool>("IsRateApproximate")
+                        .HasColumnType("boolean");
+
                     b.Property<DateOnly>("OccurredOn")
                         .HasColumnType("date");
+
+                    b.Property<DateTime?>("RateAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("RateToRub")
+                        .HasColumnType("numeric(38,18)");
 
                     b.Property<Guid>("TeamId")
                         .HasColumnType("uuid");
@@ -241,6 +258,8 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AccountId");
+
+                    b.HasIndex("CurrencyCode");
 
                     b.HasIndex("AccountId", "OccurredOn");
 
@@ -1364,6 +1383,12 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("AccountId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Orbita.Infrastructure.Entities.CurrencyEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CurrencyCode")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Account");

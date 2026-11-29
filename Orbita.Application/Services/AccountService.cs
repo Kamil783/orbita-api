@@ -78,6 +78,9 @@ public class AccountService(
             if (currency is null)
                 return Result<Account>.NotFound($"Currency '{currencyCode}' not found.");
             currencyCode = currency.Code;
+            if (currencyCode != account.CurrencyCode
+                && await accountTransactionRepository.HasTransactionsAsync(account.Id.Id, ct))
+                return Result<Account>.Conflict("The currency of an account with transactions cannot be changed.");
         }
 
         try
@@ -184,6 +187,10 @@ public class AccountService(
             finCategoryId = category.Id;
         }
 
+        var currency = await currencyRepository.GetAsync(account.CurrencyCode, ct);
+        if (currency is null)
+            return Result<AccountTransaction>.NotFound("Account currency not found.");
+
         var operationDate = occurredOn ?? DateOnly.FromDateTime(DateTime.UtcNow);
 
         AccountTransaction transaction;
@@ -196,7 +203,8 @@ public class AccountService(
                 categoryId: finCategoryId,
                 title: title,
                 amount: amount,
-                occurredOn: operationDate);
+                occurredOn: operationDate,
+                currency: currency);
         }
         catch (Exception ex)
         {

@@ -24,6 +24,17 @@ public class AccountTransactionEntityConfiguration : IEntityTypeConfiguration<Ac
             .HasColumnType("numeric(28,8)")
             .IsRequired();
 
+        b.Property(x => x.CurrencyCode).HasMaxLength(10).IsRequired();
+        b.Property(x => x.AmountRub).HasColumnType("numeric(28,8)");
+        b.Property(x => x.RateToRub).HasColumnType("numeric(38,18)");
+        b.Property(x => x.RateAt);
+        b.Property(x => x.IsRateApproximate).IsRequired();
+
+        b.HasOne<CurrencyEntity>()
+            .WithMany()
+            .HasForeignKey(x => x.CurrencyCode)
+            .OnDelete(DeleteBehavior.Restrict);
+
         b.Property(x => x.OccurredOn).HasColumnType("date").IsRequired();
         b.Property(x => x.CreatedAt).IsRequired();
         b.Property(x => x.UpdatedAt).IsRequired();

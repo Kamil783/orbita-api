@@ -16,6 +16,14 @@ public sealed class AccountTransactionResponse
     public string Date { get; init; } = default!;
     /// <summary>Legacy sorting value: OccurredOn at midnight UTC, in Unix milliseconds.</summary>
     public long Timestamp { get; init; }
+    public string CurrencyCode { get; init; } = default!;
+    /// <summary>Fixed RUB estimate; null when the source rate was unavailable.</summary>
+    public decimal? AmountRub { get; init; }
+    /// <summary>Roubles per one currency unit (already divided by nominal).</summary>
+    public decimal? RateToRub { get; init; }
+    /// <summary>Source rate fetch time in Unix milliseconds; null for RUB or an unknown rate.</summary>
+    public long? RateAt { get; init; }
+    public bool IsRateApproximate { get; init; }
     public DateOnly OccurredOn { get; init; }
     /// <summary>Record creation time in Unix milliseconds; immutable.</summary>
     public long CreatedAt { get; init; }

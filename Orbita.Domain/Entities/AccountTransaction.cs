@@ -19,6 +19,14 @@ public class AccountTransaction
     /// Знаковая сумма в валюте счёта. Отрицательная - расход, положительная - поступление.
     /// </summary>
     public decimal Amount { get; private set; }
+    public string CurrencyCode { get; private set; } = default!;
+    public decimal? AmountRub { get; private set; }
+    /// <summary>Roubles per one currency unit, fixed when the operation is recorded.</summary>
+    public decimal? RateToRub { get; private set; }
+    /// <summary>When the source rate was fetched; not a historical rate date.</summary>
+    public DateTime? RateAt { get; private set; }
+    /// <summary>True for estimates using the available foreign-currency rate, including unknown rates.</summary>
+    public bool IsRateApproximate { get; private set; }
     public DateOnly OccurredOn { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
@@ -32,11 +40,18 @@ public class AccountTransaction
         FinanceCategoryId? categoryId,
         string title,
         decimal amount,
-        DateOnly occurredOn)
+        DateOnly occurredOn,
+        Currency currency)
     {
         ValidateTitle(title);
         ValidateAmount(amount);
 
+        ArgumentNullException.ThrowIfNull(currency);
+        var rate = currency.Code == "RUB" ? 1m
+            : currency.RateToRub is > 0 && currency.Nominal > 0
+                ? decimal.Round(currency.RateToRub.Value / currency.Nominal, 18, MidpointRounding.AwayFromZero)
+                : (decimal?)null;
+        if (rate is <= 0) rate = null;
         var now = DateTime.UtcNow;
         return new AccountTransaction
         {
@@ -47,6 +62,11 @@ public class AccountTransaction
             CategoryId = categoryId,
             Title = title.Trim(),
             Amount = amount,
+            CurrencyCode = currency.Code,
+            RateToRub = rate,
+            AmountRub = ConvertToRub(amount, rate),
+            RateAt = currency.Code == "RUB" || rate is null ? null : currency.RateFetchedAt,
+            IsRateApproximate = currency.Code != "RUB",
             OccurredOn = occurredOn,
             CreatedAt = now,
             UpdatedAt = now
@@ -63,7 +83,9 @@ public class AccountTransaction
         decimal amount,
         DateOnly occurredOn,
         DateTime createdAt,
-        DateTime updatedAt)
+        DateTime updatedAt,
+        string currencyCode, decimal? amountRub, decimal? rateToRub,
+        DateTime? rateAt, bool isRateApproximate)
     {
         return new AccountTransaction
         {
@@ -76,7 +98,12 @@ public class AccountTransaction
             Amount = amount,
             OccurredOn = occurredOn,
             CreatedAt = createdAt,
-            UpdatedAt = updatedAt
+            UpdatedAt = updatedAt,
+            CurrencyCode = currencyCode,
+            AmountRub = amountRub,
+            RateToRub = rateToRub,
+            RateAt = rateAt,
+            IsRateApproximate = isRateApproximate
         };
     }
 
@@ -90,7 +117,9 @@ public class AccountTransaction
     public void SetAmount(decimal amount)
     {
         ValidateAmount(amount);
+        var amountRub = ConvertToRub(amount, RateToRub);
         Amount = amount;
+        AmountRub = amountRub;
         UpdatedAt = DateTime.UtcNow;
     }
 
@@ -105,6 +134,9 @@ public class AccountTransaction
         OccurredOn = occurredOn;
         UpdatedAt = DateTime.UtcNow;
     }
+
+    private static decimal? ConvertToRub(decimal amount, decimal? rate) =>
+        rate.HasValue ? decimal.Round(amount * rate.Value, 8, MidpointRounding.AwayFromZero) : null;
 
     private static void ValidateTitle(string title)
     {
