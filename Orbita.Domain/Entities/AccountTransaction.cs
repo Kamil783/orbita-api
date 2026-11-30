@@ -1,3 +1,4 @@
+using Orbita.Domain.Enums;
 using Orbita.Domain.ValueObjects;
 
 namespace Orbita.Domain.Entities;
@@ -18,6 +19,7 @@ public class AccountTransaction
     /// Знаковая сумма в валюте счёта. Отрицательная - расход, положительная - поступление.
     /// </summary>
     public decimal Amount { get; private set; }
+    public AccountTransactionKind Kind { get; private set; }
     public string CurrencyCode { get; private set; } = default!;
     public decimal? AmountRub { get; private set; }
     /// <summary>Roubles per one currency unit, fixed when the operation is recorded.</summary>
@@ -61,6 +63,7 @@ public class AccountTransaction
             CategoryId = categoryId,
             Title = title.Trim(),
             Amount = amount,
+            Kind = amount < 0 ? AccountTransactionKind.Expense : AccountTransactionKind.Income,
             CurrencyCode = currency.Code,
             RateToRub = rate,
             AmountRub = ConvertToRub(amount, rate),
@@ -84,8 +87,9 @@ public class AccountTransaction
         DateTime createdAt,
         DateTime updatedAt,
         string currencyCode, decimal? amountRub, decimal? rateToRub,
-        DateTime? rateAt, bool isRateApproximate)
+        DateTime? rateAt, bool isRateApproximate, AccountTransactionKind kind)
     {
+        ValidateKind(kind, amount, accountId);
         return new AccountTransaction
         {
             Id = id,
@@ -95,6 +99,7 @@ public class AccountTransaction
             CategoryId = categoryId,
             Title = title,
             Amount = amount,
+            Kind = kind,
             OccurredOn = occurredOn,
             CreatedAt = createdAt,
             UpdatedAt = updatedAt,
@@ -118,6 +123,8 @@ public class AccountTransaction
         ValidateAmount(amount);
         var amountRub = ConvertToRub(amount, RateToRub);
         Amount = amount;
+        if (Kind is AccountTransactionKind.Expense or AccountTransactionKind.Income)
+            Kind = amount < 0 ? AccountTransactionKind.Expense : AccountTransactionKind.Income;
         AmountRub = amountRub;
         UpdatedAt = DateTime.UtcNow;
     }
@@ -136,6 +143,18 @@ public class AccountTransaction
 
     private static decimal? ConvertToRub(decimal amount, decimal? rate) =>
         rate.HasValue ? decimal.Round(amount * rate.Value, 8, MidpointRounding.AwayFromZero) : null;
+
+    private static void ValidateKind(AccountTransactionKind kind, decimal amount, AccountId? accountId)
+    {
+        ValidateAmount(amount);
+        if (!Enum.IsDefined(kind))
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown transaction kind.");
+        if (kind == AccountTransactionKind.Expense && amount >= 0
+            || kind == AccountTransactionKind.Income && amount <= 0)
+            throw new ArgumentException("The amount sign must match the transaction kind.", nameof(amount));
+        if (kind is AccountTransactionKind.Transfer or AccountTransactionKind.Adjustment && accountId is null)
+            throw new ArgumentException("Transfers and adjustments require an account.", nameof(accountId));
+    }
 
     private static void ValidateTitle(string title)
     {

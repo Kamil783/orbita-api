@@ -16,6 +16,7 @@ public class Account
     public string Name { get; private set; } = default!;
     public string CurrencyCode { get; private set; } = default!;
     public decimal Balance { get; private set; }
+    public decimal OpeningBalance { get; private set; }
     public AccountScope Scope { get; private set; }
     public UserId? OwnerUserId { get; private set; }
     public DateTime CreatedAt { get; private set; }
@@ -40,6 +41,7 @@ public class Account
             Name = name.Trim(),
             CurrencyCode = currencyCode.Trim().ToUpperInvariant(),
             Balance = balance,
+            OpeningBalance = balance,
             Scope = scope,
             OwnerUserId = ownerUserId,
             CreatedAt = now,
@@ -49,7 +51,7 @@ public class Account
 
     public static Account Restore(
         AccountId id, UserId creatorId, TeamId teamId,
-        string name, string currencyCode, decimal balance,
+        string name, string currencyCode, decimal balance, decimal openingBalance,
         AccountScope scope, UserId? ownerUserId,
         DateTime createdAt, DateTime updatedAt)
     {
@@ -62,6 +64,7 @@ public class Account
             Name = name,
             CurrencyCode = currencyCode,
             Balance = balance,
+            OpeningBalance = openingBalance,
             Scope = scope,
             OwnerUserId = ownerUserId,
             CreatedAt = createdAt,
@@ -69,7 +72,7 @@ public class Account
         };
     }
 
-    public void Update(string? name, string? currencyCode, decimal? balance)
+    public void Update(string? name, string? currencyCode)
     {
         if (name is not null)
         {
@@ -82,9 +85,6 @@ public class Account
             ValidateCurrencyCode(currencyCode);
             CurrencyCode = currencyCode.Trim().ToUpperInvariant();
         }
-
-        if (balance.HasValue)
-            Balance = balance.Value;
 
         UpdatedAt = DateTime.UtcNow;
     }

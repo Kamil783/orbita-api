@@ -29,6 +29,8 @@ public class AccountEntityConfiguration : IEntityTypeConfiguration<AccountEntity
             .HasColumnType("numeric(28,8)")
             .IsRequired();
 
+        b.Property(x => x.OpeningBalance).HasColumnType("numeric(28,8)").IsRequired();
+
         b.Property(x => x.CreatedAt).IsRequired();
         b.Property(x => x.UpdatedAt).IsRequired();
 

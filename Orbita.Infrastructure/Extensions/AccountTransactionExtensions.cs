@@ -15,6 +15,7 @@ public static class AccountTransactionExtensions
         CategoryId = t.CategoryId?.Id,
         Title = t.Title,
         Amount = t.Amount,
+        Kind = t.Kind,
         CurrencyCode = t.CurrencyCode,
         AmountRub = t.AmountRub,
         RateToRub = t.RateToRub,
@@ -37,5 +38,5 @@ public static class AccountTransactionExtensions
             e.OccurredOn,
             e.CreatedAt,
             e.UpdatedAt,
-            e.CurrencyCode, e.AmountRub, e.RateToRub, e.RateAt, e.IsRateApproximate);
+            e.CurrencyCode, e.AmountRub, e.RateToRub, e.RateAt, e.IsRateApproximate, e.Kind);
 }

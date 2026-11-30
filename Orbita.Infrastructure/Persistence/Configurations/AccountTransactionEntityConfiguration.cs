@@ -24,6 +24,13 @@ public class AccountTransactionEntityConfiguration : IEntityTypeConfiguration<Ac
             .HasColumnType("numeric(28,8)")
             .IsRequired();
 
+        b.Property(x => x.Kind).HasConversion<int>().IsRequired();
+        b.ToTable("AccountTransactions", table => table.HasCheckConstraint(
+            "CK_AccountTransactions_Kind_Amount_AccountId",
+            "(\"Kind\" = 1 AND \"Amount\" < 0) OR " +
+            "(\"Kind\" = 2 AND \"Amount\" > 0) OR " +
+            "(\"Kind\" IN (3, 4) AND \"Amount\" <> 0 AND \"AccountId\" IS NOT NULL)"));
+
         b.Property(x => x.CurrencyCode).HasMaxLength(10).IsRequired();
         b.Property(x => x.AmountRub).HasColumnType("numeric(28,8)");
         b.Property(x => x.RateToRub).HasColumnType("numeric(38,18)");

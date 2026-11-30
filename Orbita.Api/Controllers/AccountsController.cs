@@ -183,6 +183,14 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
         CategoryId = t.CategoryId?.Id.ToString(),
         Title = t.Title,
         Amount = t.Amount,
+        Kind = t.Kind switch
+        {
+            AccountTransactionKind.Expense => "expense",
+            AccountTransactionKind.Income => "income",
+            AccountTransactionKind.Transfer => "transfer",
+            AccountTransactionKind.Adjustment => "adjustment",
+            _ => throw new InvalidOperationException("Invalid transaction kind.")
+        },
         CurrencyCode = t.CurrencyCode,
         AmountRub = t.AmountRub,
         RateToRub = t.RateToRub,
@@ -201,6 +209,7 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
         Name = a.Name,
         CurrencyCode = a.CurrencyCode,
         Balance = a.Balance,
+        OpeningBalance = a.OpeningBalance,
         Scope = a.Scope switch
         {
             AccountScope.Personal => "personal",

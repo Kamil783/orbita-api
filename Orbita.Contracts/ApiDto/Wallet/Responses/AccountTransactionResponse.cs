@@ -11,6 +11,7 @@ public sealed class AccountTransactionResponse
     /// Знаковая сумма в валюте счёта.
     /// </summary>
     public decimal Amount { get; init; }
+    public string Kind { get; init; } = default!;
     /// <summary>
     /// Legacy alias for OccurredOn, formatted as YYYY-MM-DD.
     /// </summary>

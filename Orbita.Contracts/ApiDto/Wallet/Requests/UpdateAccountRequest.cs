@@ -7,5 +7,6 @@ public sealed class UpdateAccountRequest
 {
     public string? Name { get; set; }
     public string? CurrencyCode { get; set; }
+    /// <summary>Legacy field. A different balance is rejected; use the adjustment workflow.</summary>
     public decimal? Balance { get; set; }
 }

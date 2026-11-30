@@ -57,6 +57,7 @@ public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransact
         entity.CategoryId = transaction.CategoryId?.Id;
         entity.Title = transaction.Title;
         entity.Amount = transaction.Amount;
+        entity.Kind = transaction.Kind;
         entity.AmountRub = transaction.AmountRub;
         entity.OccurredOn = transaction.OccurredOn;
         entity.UpdatedAt = transaction.UpdatedAt;

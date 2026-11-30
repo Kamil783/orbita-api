@@ -1,3 +1,5 @@
+using Orbita.Domain.Enums;
+
 namespace Orbita.Infrastructure.Entities;
 
 public class AccountTransactionEntity
@@ -9,6 +11,7 @@ public class AccountTransactionEntity
     public Guid? CategoryId { get; set; }
     public string Title { get; set; } = default!;
     public decimal Amount { get; set; }
+    public AccountTransactionKind Kind { get; set; }
     public string CurrencyCode { get; set; } = default!;
     public decimal? AmountRub { get; set; }
     /// <summary>Roubles per one currency unit, fixed when the operation is recorded.</summary>

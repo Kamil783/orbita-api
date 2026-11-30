@@ -176,6 +176,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<decimal>("OpeningBalance")
+                        .HasColumnType("numeric(28,8)");
+
                     b.Property<Guid?>("OwnerUserId")
                         .HasColumnType("uuid");
 
@@ -235,6 +238,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsRateApproximate")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
                     b.Property<DateOnly>("OccurredOn")
                         .HasColumnType("date");
 
@@ -265,7 +271,10 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TeamId", "OccurredOn");
 
-                    b.ToTable("AccountTransactions");
+                    b.ToTable("AccountTransactions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AccountTransactions_Kind_Amount_AccountId", "(\"Kind\" = 1 AND \"Amount\" < 0) OR (\"Kind\" = 2 AND \"Amount\" > 0) OR (\"Kind\" IN (3, 4) AND \"Amount\" <> 0 AND \"AccountId\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.AppLogEntity", b =>

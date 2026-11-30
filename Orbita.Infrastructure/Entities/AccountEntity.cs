@@ -10,6 +10,7 @@ public class AccountEntity
     public string Name { get; set; } = default!;
     public string CurrencyCode { get; set; } = default!;
     public decimal Balance { get; set; }
+    public decimal OpeningBalance { get; set; }
     public AccountScope Scope { get; set; }
     public Guid? OwnerUserId { get; set; }
     public DateTime CreatedAt { get; set; }

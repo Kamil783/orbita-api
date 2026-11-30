@@ -72,6 +72,9 @@ public class AccountService(
         if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
             return Result<Account>.Forbidden("Only the account owner can modify this personal account.");
 
+        if (balance.HasValue && balance.Value != account.Balance)
+            return Result<Account>.Conflict("Direct balance changes are not supported. A balance adjustment operation is required.");
+
         if (currencyCode is not null)
         {
             var currency = await currencyRepository.GetAsync(currencyCode, ct);
@@ -85,7 +88,7 @@ public class AccountService(
 
         try
         {
-            account.Update(name, currencyCode, balance);
+            account.Update(name, currencyCode);
         }
         catch (Exception ex)
         {
@@ -279,6 +282,9 @@ public class AccountService(
             finCategoryId = category.Id;
         }
 
+        if (transaction.Kind is not (AccountTransactionKind.Expense or AccountTransactionKind.Income))
+            return Result<AccountTransaction>.Conflict("This operation requires a dedicated modification workflow.");
+
         var oldAmount = transaction.Amount;
 
         try
@@ -341,6 +347,9 @@ public class AccountService(
         {
             return Result.Forbidden("Only the author can modify a transaction without an account.");
         }
+
+        if (transaction.Kind is not (AccountTransactionKind.Expense or AccountTransactionKind.Income))
+            return Result.Conflict("This operation requires a dedicated deletion workflow.");
 
         return await unitOfWork.ExecuteAsync(async token =>
         {

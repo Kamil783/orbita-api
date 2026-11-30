@@ -41,7 +41,6 @@ public class AccountRepository(OrbitaDbContext db) : IAccountRepository
 
         entity.Name = account.Name;
         entity.CurrencyCode = account.CurrencyCode;
-        entity.Balance = account.Balance;
         entity.UpdatedAt = account.UpdatedAt;
 
         return entity.ToDomain();
