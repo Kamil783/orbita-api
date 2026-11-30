@@ -110,19 +110,6 @@ public sealed class UnitOfWork(OrbitaDbContext db, ILogger<UnitOfWork> logger) :
 
     public async ValueTask DisposeAsync()
     {
-        // Диагностика забытого сохранения: репозитории сами не пишут, поэтому
-        // неотправленные изменения на этом моменте — потерянная запись.
-        if (db.ChangeTracker.HasChanges())
-        {
-            var pending = db.ChangeTracker.Entries()
-                .Count(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted);
-
-            logger.LogError(
-                "UnitOfWork disposed with {Count} unsaved change(s); they are discarded. " +
-                "The write path is missing a SaveChangesAsync/ExecuteAsync call.",
-                pending);
-        }
-
         if (_transaction is null)
             return;
 
