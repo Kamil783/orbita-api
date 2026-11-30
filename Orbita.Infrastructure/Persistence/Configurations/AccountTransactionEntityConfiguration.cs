@@ -24,6 +24,15 @@ public class AccountTransactionEntityConfiguration : IEntityTypeConfiguration<Ac
             .HasColumnType("numeric(28,8)")
             .IsRequired();
 
+        b.Property(x => x.TransferGroupId);
+        b.HasIndex(x => new { x.TransferGroupId, x.AccountId })
+            .IsUnique().HasFilter("\"TransferGroupId\" IS NOT NULL");
+        b.ToTable("AccountTransactions", table => table.HasCheckConstraint(
+            "CK_AccountTransactions_TransferGroup",
+            "(\"Kind\" = 3 AND \"TransferGroupId\" IS NOT NULL AND " +
+            "\"TransferGroupId\" <> '00000000-0000-0000-0000-000000000000' AND \"CategoryId\" IS NULL) OR " +
+            "(\"Kind\" <> 3 AND \"TransferGroupId\" IS NULL)"));
+
         b.Property(x => x.Kind).HasConversion<int>().IsRequired();
         b.ToTable("AccountTransactions", table => table.HasCheckConstraint(
             "CK_AccountTransactions_Kind_Amount_AccountId",
@@ -49,7 +58,7 @@ public class AccountTransactionEntityConfiguration : IEntityTypeConfiguration<Ac
         b.HasOne(x => x.Account)
             .WithMany()
             .HasForeignKey(x => x.AccountId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.Restrict);
 
         b.HasIndex(x => x.AccountId);
         b.HasIndex(x => new { x.TeamId, x.OccurredOn });

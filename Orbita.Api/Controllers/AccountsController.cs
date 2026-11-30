@@ -73,6 +73,24 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
             .ToActionResult(HttpContext);
     }
 
+    [HttpPost("transfers")]
+    public async Task<IActionResult> CreateTransfer([FromBody] CreateAccountTransferRequest request, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var result = await accountService.CreateTransferAsync(
+            userId, request.FromAccountId, request.ToAccountId, request.Title,
+            request.FromAmount, request.ToAmount, request.OccurredOn, ct);
+
+        return result.Map(t => new AccountTransferResponse
+        {
+            Id = t.Id.ToString(),
+            Outgoing = ToTransactionResponse(t.Outgoing),
+            Incoming = ToTransactionResponse(t.Incoming)
+        }).ToActionResult(HttpContext);
+    }
+
     [HttpPost("{id:guid}/adjustments")]
     public async Task<IActionResult> CreateAdjustment(
         Guid id, [FromBody] CreateAccountAdjustmentRequest request, CancellationToken ct)
@@ -204,6 +222,7 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
             AccountTransactionKind.Adjustment => "adjustment",
             _ => throw new InvalidOperationException("Invalid transaction kind.")
         },
+        TransferGroupId = t.TransferGroupId?.ToString(),
         CurrencyCode = t.CurrencyCode,
         AmountRub = t.AmountRub,
         RateToRub = t.RateToRub,

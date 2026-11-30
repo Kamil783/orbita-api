@@ -115,6 +115,9 @@ public class AccountService(
         if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
             return Result.Forbidden("Only the account owner can modify this personal account.");
 
+        if (await accountTransactionRepository.HasTransactionsAsync(accountId, ct))
+            return Result.Conflict("An account with transactions cannot be deleted.");
+
         await accountRepository.DeleteAsync(accountId, ct);
 
         await unitOfWork.SaveChangesAsync(ct);
@@ -266,6 +269,63 @@ public class AccountService(
         }
 
         return await PersistTransactionAsync(transaction, ct);
+    }
+
+    public async Task<Result<AccountTransfer>> CreateTransferAsync(
+        Guid userId, Guid fromAccountId, Guid toAccountId, string title,
+        decimal fromAmount, decimal toAmount, DateOnly? occurredOn, CancellationToken ct = default)
+    {
+        if (fromAccountId == toAccountId)
+            return Result<AccountTransfer>.Fail("Source and destination accounts must be different.", ErrorType.Validation);
+
+        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
+        var from = await accountRepository.GetAsync(fromAccountId, ct);
+        var to = await accountRepository.GetAsync(toAccountId, ct);
+        if (from is null || to is null)
+            return Result<AccountTransfer>.NotFound("Account not found.");
+        if (from.TeamId.Id != teamId || to.TeamId.Id != teamId)
+            return Result<AccountTransfer>.Forbidden("Access denied.");
+        if (from.Scope == AccountScope.Personal && from.OwnerUserId?.Id != userId
+            || to.Scope == AccountScope.Personal && to.OwnerUserId?.Id != userId)
+            return Result<AccountTransfer>.Forbidden("Only the account owner can modify this personal account.");
+
+        var fromCurrency = await currencyRepository.GetAsync(from.CurrencyCode, ct);
+        var toCurrency = from.CurrencyCode == to.CurrencyCode
+            ? fromCurrency : await currencyRepository.GetAsync(to.CurrencyCode, ct);
+        if (fromCurrency is null || toCurrency is null)
+            return Result<AccountTransfer>.NotFound("Currency not found.");
+
+        AccountTransfer transfer;
+        try
+        {
+            transfer = AccountTransfer.Create(from, to, new UserId(userId), title,
+                fromAmount, toAmount, occurredOn ?? DateOnly.FromDateTime(DateTime.UtcNow),
+                fromCurrency, toCurrency);
+        }
+        catch (ArgumentException ex)
+        {
+            return Result<AccountTransfer>.Fail(ex.Message, ErrorType.Validation);
+        }
+        catch (OverflowException)
+        {
+            return Result<AccountTransfer>.Fail("The amount or its RUB equivalent is too large.", ErrorType.Validation);
+        }
+
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            await accountTransactionRepository.CreateAsync(transfer.Outgoing, token);
+            await accountTransactionRepository.CreateAsync(transfer.Incoming, token);
+
+            // Consistent row update order avoids deadlocks for opposite transfers.
+            foreach (var leg in new[] { transfer.Outgoing, transfer.Incoming }.OrderBy(t => t.AccountId!.Id))
+            {
+                var updated = await accountRepository.AdjustBalanceAsync(leg.AccountId!.Id, leg.Amount, token);
+                if (updated is null)
+                    return Result<AccountTransfer>.Conflict("Account not found.");
+            }
+
+            return Result<AccountTransfer>.Ok(transfer);
+        }, ct);
     }
 
     private Task<Result<AccountTransaction>> PersistTransactionAsync(AccountTransaction transaction, CancellationToken ct)

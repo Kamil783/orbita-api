@@ -20,6 +20,7 @@ public class AccountTransaction
     /// </summary>
     public decimal Amount { get; private set; }
     public AccountTransactionKind Kind { get; private set; }
+    public Guid? TransferGroupId { get; private set; }
     public string CurrencyCode { get; private set; } = default!;
     public decimal? AmountRub { get; private set; }
     /// <summary>Roubles per one currency unit, fixed when the operation is recorded.</summary>
@@ -85,6 +86,19 @@ public class AccountTransaction
         return transaction;
     }
 
+    internal static AccountTransaction CreateTransferLeg(
+        AccountId accountId, UserId creatorId, TeamId teamId,
+        string title, decimal amount, DateOnly occurredOn, Currency currency, Guid transferGroupId)
+    {
+        ArgumentNullException.ThrowIfNull(accountId);
+        if (transferGroupId == Guid.Empty)
+            throw new ArgumentException("A transfer group is required.", nameof(transferGroupId));
+        var transaction = Create(accountId, creatorId, teamId, null, title, amount, occurredOn, currency);
+        transaction.Kind = AccountTransactionKind.Transfer;
+        transaction.TransferGroupId = transferGroupId;
+        return transaction;
+    }
+
     public static AccountTransaction Restore(
         AccountTransactionId id,
         AccountId? accountId,
@@ -97,9 +111,13 @@ public class AccountTransaction
         DateTime createdAt,
         DateTime updatedAt,
         string currencyCode, decimal? amountRub, decimal? rateToRub,
-        DateTime? rateAt, bool isRateApproximate, AccountTransactionKind kind)
+        DateTime? rateAt, bool isRateApproximate, AccountTransactionKind kind, Guid? transferGroupId)
     {
         ValidateKind(kind, amount, accountId);
+        if (kind == AccountTransactionKind.Transfer
+            ? !transferGroupId.HasValue || transferGroupId == Guid.Empty || categoryId is not null
+            : transferGroupId.HasValue)
+            throw new ArgumentException("Only transfers must have a non-empty transfer group and no category.", nameof(transferGroupId));
         return new AccountTransaction
         {
             Id = id,
@@ -110,6 +128,7 @@ public class AccountTransaction
             Title = title,
             Amount = amount,
             Kind = kind,
+            TransferGroupId = transferGroupId,
             OccurredOn = occurredOn,
             CreatedAt = createdAt,
             UpdatedAt = updatedAt,

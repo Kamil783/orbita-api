@@ -12,6 +12,7 @@ public sealed class AccountTransactionResponse
     /// </summary>
     public decimal Amount { get; init; }
     public string Kind { get; init; } = default!;
+    public string? TransferGroupId { get; init; }
     /// <summary>
     /// Legacy alias for OccurredOn, formatted as YYYY-MM-DD.
     /// </summary>

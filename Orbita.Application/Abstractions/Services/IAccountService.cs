@@ -35,6 +35,10 @@ public interface IAccountService
         Guid userId, Guid accountId, string title, decimal amount, DateOnly? occurredOn,
         CancellationToken ct = default);
 
+    Task<Result<AccountTransfer>> CreateTransferAsync(
+        Guid userId, Guid fromAccountId, Guid toAccountId, string title,
+        decimal fromAmount, decimal toAmount, DateOnly? occurredOn, CancellationToken ct = default);
+
     Task<Result<AccountTransaction>> UpdateTransactionAsync(
         Guid userId, Guid transactionId,
         Guid? categoryId, string? title, decimal? amount, DateOnly? occurredOn,

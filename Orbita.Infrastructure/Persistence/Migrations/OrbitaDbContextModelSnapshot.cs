@@ -258,6 +258,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("TransferGroupId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -271,9 +274,15 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TeamId", "OccurredOn");
 
+                    b.HasIndex("TransferGroupId", "AccountId")
+                        .IsUnique()
+                        .HasFilter("\"TransferGroupId\" IS NOT NULL");
+
                     b.ToTable("AccountTransactions", null, t =>
                         {
                             t.HasCheckConstraint("CK_AccountTransactions_Kind_Amount_AccountId", "(\"Kind\" = 1 AND \"Amount\" < 0) OR (\"Kind\" = 2 AND \"Amount\" > 0) OR (\"Kind\" IN (3, 4) AND \"Amount\" <> 0 AND \"AccountId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_AccountTransactions_TransferGroup", "(\"Kind\" = 3 AND \"TransferGroupId\" IS NOT NULL AND \"TransferGroupId\" <> '00000000-0000-0000-0000-000000000000' AND \"CategoryId\" IS NULL) OR (\"Kind\" <> 3 AND \"TransferGroupId\" IS NULL)");
                         });
                 });
 
@@ -1391,7 +1400,7 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", "Account")
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Orbita.Infrastructure.Entities.CurrencyEntity", null)
                         .WithMany()
