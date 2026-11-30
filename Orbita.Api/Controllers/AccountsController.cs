@@ -73,6 +73,19 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
             .ToActionResult(HttpContext);
     }
 
+    [HttpPost("{id:guid}/adjustments")]
+    public async Task<IActionResult> CreateAdjustment(
+        Guid id, [FromBody] CreateAccountAdjustmentRequest request, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        var result = await accountService.CreateAdjustmentAsync(
+            userId, id, request.Title, request.Amount, request.OccurredOn, ct);
+
+        return result.Map(ToTransactionResponse).ToActionResult(HttpContext);
+    }
+
     [HttpPatch("{id:guid}")]
     public async Task<IActionResult> Update(Guid id, [FromBody] UpdateAccountRequest request, CancellationToken ct)
     {

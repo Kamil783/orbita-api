@@ -75,6 +75,16 @@ public class AccountTransaction
         };
     }
 
+    public static AccountTransaction CreateAdjustment(
+        AccountId accountId, UserId creatorId, TeamId teamId,
+        string title, decimal amount, DateOnly occurredOn, Currency currency)
+    {
+        ArgumentNullException.ThrowIfNull(accountId);
+        var transaction = Create(accountId, creatorId, teamId, null, title, amount, occurredOn, currency);
+        transaction.Kind = AccountTransactionKind.Adjustment;
+        return transaction;
+    }
+
     public static AccountTransaction Restore(
         AccountTransactionId id,
         AccountId? accountId,

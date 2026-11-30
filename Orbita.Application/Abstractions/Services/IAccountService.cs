@@ -30,6 +30,11 @@ public interface IAccountService
         string title, decimal amount, DateOnly? occurredOn, string? currencyCode,
         CancellationToken ct = default);
 
+    /// <summary>Applies a signed delta and records an adjustment in one transaction.</summary>
+    Task<Result<AccountTransaction>> CreateAdjustmentAsync(
+        Guid userId, Guid accountId, string title, decimal amount, DateOnly? occurredOn,
+        CancellationToken ct = default);
+
     Task<Result<AccountTransaction>> UpdateTransactionAsync(
         Guid userId, Guid transactionId,
         Guid? categoryId, string? title, decimal? amount, DateOnly? occurredOn,

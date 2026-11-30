@@ -229,20 +229,59 @@ public class AccountService(
             return Result<AccountTransaction>.Fail(ex.Message, ErrorType.Validation);
         }
 
-        return await unitOfWork.ExecuteAsync(async token =>
+        return await PersistTransactionAsync(transaction, ct);
+    }
+
+    public async Task<Result<AccountTransaction>> CreateAdjustmentAsync(
+        Guid userId, Guid accountId, string title, decimal amount, DateOnly? occurredOn,
+        CancellationToken ct = default)
+    {
+        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
+        var account = await accountRepository.GetAsync(accountId, ct);
+        if (account is null)
+            return Result<AccountTransaction>.NotFound("Account not found.");
+        if (account.TeamId.Id != teamId)
+            return Result<AccountTransaction>.Forbidden("Access denied.");
+        if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
+            return Result<AccountTransaction>.Forbidden("Only the account owner can modify this personal account.");
+
+        var currency = await currencyRepository.GetAsync(account.CurrencyCode, ct);
+        if (currency is null)
+            return Result<AccountTransaction>.NotFound("Currency not found.");
+
+        AccountTransaction transaction;
+        try
+        {
+            transaction = AccountTransaction.CreateAdjustment(
+                account.Id, new UserId(userId), account.TeamId, title, amount,
+                occurredOn ?? DateOnly.FromDateTime(DateTime.UtcNow), currency);
+        }
+        catch (ArgumentException ex)
+        {
+            return Result<AccountTransaction>.Fail(ex.Message, ErrorType.Validation);
+        }
+        catch (OverflowException)
+        {
+            return Result<AccountTransaction>.Fail("The amount or its RUB equivalent is too large.", ErrorType.Validation);
+        }
+
+        return await PersistTransactionAsync(transaction, ct);
+    }
+
+    private Task<Result<AccountTransaction>> PersistTransactionAsync(AccountTransaction transaction, CancellationToken ct)
+        => unitOfWork.ExecuteAsync(async token =>
         {
             var created = await accountTransactionRepository.CreateAsync(transaction, token);
-
-            if (account is not null)
+            if (transaction.AccountId is not null)
             {
-                var updatedAccount = await accountRepository.AdjustBalanceAsync(account.Id.Id, amount, token);
+                var updatedAccount = await accountRepository.AdjustBalanceAsync(
+                    transaction.AccountId.Id, transaction.Amount, token);
                 if (updatedAccount is null)
                     return Result<AccountTransaction>.Conflict("Account not found.");
             }
 
             return Result<AccountTransaction>.Ok(created);
         }, ct);
-    }
 
     public async Task<Result<AccountTransaction>> UpdateTransactionAsync(
         Guid userId, Guid transactionId,
