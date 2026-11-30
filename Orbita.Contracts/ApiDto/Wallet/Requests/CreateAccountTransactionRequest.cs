@@ -2,7 +2,9 @@ namespace Orbita.Contracts.ApiDto.Wallet.Requests;
 
 public sealed class CreateAccountTransactionRequest
 {
-    public required Guid AccountId { get; set; }
+    public Guid? AccountId { get; set; }
+    /// <summary>Required without an account; otherwise must match the account currency if supplied.</summary>
+    public string? CurrencyCode { get; set; }
     public required string Title { get; set; }
     /// <summary>
     /// Знаковая сумма: отрицательное - расход, положительное - поступление. Не может быть 0.

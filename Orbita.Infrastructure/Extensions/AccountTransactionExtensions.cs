@@ -9,7 +9,7 @@ public static class AccountTransactionExtensions
     public static AccountTransactionEntity ToEntity(this AccountTransaction t) => new()
     {
         Id = t.Id.Id,
-        AccountId = t.AccountId.Id,
+        AccountId = t.AccountId?.Id,
         CreatorId = t.CreatorId.Id,
         TeamId = t.TeamId.Id,
         CategoryId = t.CategoryId?.Id,
@@ -28,7 +28,7 @@ public static class AccountTransactionExtensions
     public static AccountTransaction ToDomain(this AccountTransactionEntity e) =>
         AccountTransaction.Restore(
             new AccountTransactionId(e.Id),
-            new AccountId(e.AccountId),
+            e.AccountId.HasValue ? new AccountId(e.AccountId.Value) : null,
             new UserId(e.CreatorId),
             new TeamId(e.TeamId),
             e.CategoryId.HasValue ? new FinanceCategoryId(e.CategoryId.Value) : null,

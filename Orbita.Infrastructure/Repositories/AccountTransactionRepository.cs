@@ -23,10 +23,10 @@ public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransact
         return entities.Select(x => x.ToDomain()).ToList();
     }
 
-    public async Task<List<AccountTransaction>> GetByTeamAsync(Guid teamId, CancellationToken ct = default)
+    public async Task<List<AccountTransaction>> GetByTeamAsync(Guid teamId, bool withoutAccount, CancellationToken ct = default)
     {
         var entities = await db.AccountTransactions
-            .Where(x => x.TeamId == teamId)
+            .Where(x => x.TeamId == teamId && (!withoutAccount || x.AccountId == null))
             .OrderByDescending(x => x.OccurredOn)
             .ThenByDescending(x => x.CreatedAt)
             .ThenByDescending(x => x.Id)

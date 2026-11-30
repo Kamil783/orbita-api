@@ -3,14 +3,13 @@ using Orbita.Domain.ValueObjects;
 namespace Orbita.Domain.Entities;
 
 /// <summary>
-/// Транзакция по конкретному <see cref="Account"/>. В отличие от <see cref="FinanceTransaction"/>,
-/// никогда не списывает с общего баланса команды (IsFromBalance отсутствует) - всегда меняет
-/// баланс именно привязанного счёта в его валюте.
+/// Финансовая операция с необязательной привязкой к <see cref="Account"/>.
+/// меняет баланс привязанного счёта. Без счёта хранит только факт дохода или расхода.
 /// </summary>
 public class AccountTransaction
 {
     public AccountTransactionId Id { get; private set; } = default!;
-    public AccountId AccountId { get; private set; } = default!;
+    public AccountId? AccountId { get; private set; }
     public UserId CreatorId { get; private set; } = default!;
     public TeamId TeamId { get; private set; } = default!;
     public FinanceCategoryId? CategoryId { get; private set; }
@@ -34,7 +33,7 @@ public class AccountTransaction
     private AccountTransaction() { }
 
     public static AccountTransaction Create(
-        AccountId accountId,
+        AccountId? accountId,
         UserId creatorId,
         TeamId teamId,
         FinanceCategoryId? categoryId,
@@ -75,7 +74,7 @@ public class AccountTransaction
 
     public static AccountTransaction Restore(
         AccountTransactionId id,
-        AccountId accountId,
+        AccountId? accountId,
         UserId creatorId,
         TeamId teamId,
         FinanceCategoryId? categoryId,

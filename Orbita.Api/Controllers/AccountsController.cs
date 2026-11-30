@@ -98,12 +98,12 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
     }
 
     [HttpGet("transactions")]
-    public async Task<IActionResult> GetTransactions([FromQuery] Guid? accountId, CancellationToken ct)
+    public async Task<IActionResult> GetTransactions([FromQuery] Guid? accountId, [FromQuery] bool withoutAccount, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        var res = await accountService.GetTransactionsAsync(userId, accountId, ct);
+        var res = await accountService.GetTransactionsAsync(userId, accountId, withoutAccount, ct);
 
         return res
             .Map(items => items.Select(ToTransactionResponse).ToList())
@@ -127,6 +127,7 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
             request.Title,
             request.Amount,
             occurredOn,
+            request.CurrencyCode,
             ct);
 
         return res
@@ -177,7 +178,8 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
     private static AccountTransactionResponse ToTransactionResponse(Domain.Entities.AccountTransaction t) => new()
     {
         Id = t.Id.Id.ToString(),
-        AccountId = t.AccountId.Id.ToString(),
+        AccountId = t.AccountId?.Id.ToString(),
+        CreatorId = t.CreatorId.Id.ToString(),
         CategoryId = t.CategoryId?.Id.ToString(),
         Title = t.Title,
         Amount = t.Amount,

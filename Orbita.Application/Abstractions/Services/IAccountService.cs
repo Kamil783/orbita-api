@@ -23,11 +23,11 @@ public interface IAccountService
     /// </summary>
     Task<Result<AccountsTotal>> GetTotalAsync(Guid userId, CancellationToken ct = default);
 
-    Task<Result<List<AccountTransaction>>> GetTransactionsAsync(Guid userId, Guid? accountId, CancellationToken ct = default);
+    Task<Result<List<AccountTransaction>>> GetTransactionsAsync(Guid userId, Guid? accountId, bool withoutAccount, CancellationToken ct = default);
 
     Task<Result<AccountTransaction>> CreateTransactionAsync(
-        Guid userId, Guid accountId, Guid? categoryId,
-        string title, decimal amount, DateOnly? occurredOn,
+        Guid userId, Guid? accountId, Guid? categoryId,
+        string title, decimal amount, DateOnly? occurredOn, string? currencyCode,
         CancellationToken ct = default);
 
     Task<Result<AccountTransaction>> UpdateTransactionAsync(

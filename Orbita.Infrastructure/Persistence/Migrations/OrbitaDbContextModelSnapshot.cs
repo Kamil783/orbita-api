@@ -209,7 +209,7 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("AccountId")
+                    b.Property<Guid?>("AccountId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Amount")
@@ -1382,8 +1382,7 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", "Account")
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("Orbita.Infrastructure.Entities.CurrencyEntity", null)
                         .WithMany()

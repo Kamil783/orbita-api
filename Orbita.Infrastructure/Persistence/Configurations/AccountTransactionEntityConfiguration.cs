@@ -11,7 +11,7 @@ public class AccountTransactionEntityConfiguration : IEntityTypeConfiguration<Ac
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).ValueGeneratedNever();
 
-        b.Property(x => x.AccountId).IsRequired();
+        b.Property(x => x.AccountId).IsRequired(false);
         b.Property(x => x.CreatorId).IsRequired();
         b.Property(x => x.TeamId).IsRequired();
         b.Property(x => x.CategoryId).IsRequired(false);

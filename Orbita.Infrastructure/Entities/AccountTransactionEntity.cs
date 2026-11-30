@@ -3,7 +3,7 @@ namespace Orbita.Infrastructure.Entities;
 public class AccountTransactionEntity
 {
     public Guid Id { get; set; }
-    public Guid AccountId { get; set; }
+    public Guid? AccountId { get; set; }
     public Guid CreatorId { get; set; }
     public Guid TeamId { get; set; }
     public Guid? CategoryId { get; set; }
