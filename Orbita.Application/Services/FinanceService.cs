@@ -14,6 +14,7 @@ public class FinanceService(
     IFinanceCategoryRepository categoryRepository,
     IFinanceTransactionRepository transactionRepository,
     ISavingsGoalRepository savingsGoalRepository,
+    ISavingsGoalFundsService savingsGoalFundsService,
     ISpendingLimitRepository spendingLimitRepository,
     IShoppingListRepository shoppingListRepository,
     IRecurringPaymentRepository recurringPaymentRepository,
@@ -364,6 +365,11 @@ public class FinanceService(
         if (goal.TeamId.Id != teamId)
             return Result<SavingsGoal>.Forbidden("Access denied.");
 
+        if (goal.AccountId is not null)
+            return await savingsGoalFundsService.MoveAsync(userId, goal, amount, isTopUp, ct);
+        if (await teamRepository.GetFinanceAccountIdAsync(teamId, ct) is not null)
+            return Result<SavingsGoal>.Conflict("The savings goal must be migrated before moving funds.");
+
         // Правила (сумма > 0, хватает ли накоплений) остаются в домене — отсюда понятная
         // ошибка валидации. Условие в самом UPDATE ниже страхует только от гонки.
         try
@@ -405,7 +411,13 @@ public class FinanceService(
         if (goal.TeamId.Id != teamId)
             return Result.Forbidden("Access denied.");
 
-        await savingsGoalRepository.DeleteAsync(goalId, ct);
+        if (goal.AccountId is not null)
+            return Result.Conflict("An account-backed savings goal cannot be deleted; preserve its history.");
+        if (goal.Current != 0)
+            return Result.Conflict("Withdraw the saved funds before deleting the goal.");
+
+        if (!await savingsGoalRepository.DeleteAsync(goalId, ct))
+            return Result.Conflict("The savings goal changed; withdraw its funds before deletion.");
 
         await unitOfWork.SaveChangesAsync(ct);
         return Result.Ok();

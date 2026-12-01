@@ -227,7 +227,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = g.Id.Id.ToString(),
                 Name = g.Name,
                 Target = g.Target,
-                Current = g.Current
+                Current = g.Current,
+                AccountId = g.AccountId?.Id.ToString()
             }).ToList())
             .ToActionResult(HttpContext);
     }
@@ -246,7 +247,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = g.Id.Id.ToString(),
                 Name = g.Name,
                 Target = g.Target,
-                Current = g.Current
+                Current = g.Current,
+                AccountId = g.AccountId?.Id.ToString()
             })
             .ToActionResult(HttpContext);
     }
@@ -265,7 +267,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = g.Id.Id.ToString(),
                 Name = g.Name,
                 Target = g.Target,
-                Current = g.Current
+                Current = g.Current,
+                AccountId = g.AccountId?.Id.ToString()
             })
             .ToActionResult(HttpContext);
     }
@@ -284,7 +287,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = g.Id.Id.ToString(),
                 Name = g.Name,
                 Target = g.Target,
-                Current = g.Current
+                Current = g.Current,
+                AccountId = g.AccountId?.Id.ToString()
             })
             .ToActionResult(HttpContext);
     }
@@ -303,7 +307,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = g.Id.Id.ToString(),
                 Name = g.Name,
                 Target = g.Target,
-                Current = g.Current
+                Current = g.Current,
+                AccountId = g.AccountId?.Id.ToString()
             })
             .ToActionResult(HttpContext);
     }

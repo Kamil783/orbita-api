@@ -1,3 +1,4 @@
+using Orbita.Domain.Enums;
 using Orbita.Domain.ValueObjects;
 
 namespace Orbita.Domain.Entities;
@@ -10,6 +11,7 @@ public class SavingsGoal
     public string Name { get; private set; }
     public long Target { get; private set; }
     public long Current { get; private set; }
+    public AccountId? AccountId { get; private set; }
 
     private SavingsGoal() { }
 
@@ -32,7 +34,7 @@ public class SavingsGoal
         };
     }
 
-    public static SavingsGoal Restore(SavingsGoalId id, UserId creatorId, TeamId teamId, string name, long target, long current)
+    public static SavingsGoal Restore(SavingsGoalId id, UserId creatorId, TeamId teamId, string name, long target, long current, AccountId? accountId = null)
     {
         return new SavingsGoal
         {
@@ -41,8 +43,22 @@ public class SavingsGoal
             TeamId = teamId,
             Name = name,
             Target = target,
-            Current = current
+            Current = current,
+            AccountId = accountId
         };
+    }
+
+    public void LinkAccount(Account account)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        if (account.TeamId != TeamId || account.Scope != AccountScope.Shared
+            || account.OwnerUserId is not null || account.CurrencyCode != "RUB")
+            throw new ArgumentException("A savings goal requires a shared RUB account of its team.", nameof(account));
+        if (AccountId is not null && AccountId != account.Id)
+            throw new InvalidOperationException("The savings account cannot be replaced.");
+        if (account.Balance != Current / 100m)
+            throw new InvalidOperationException("The account balance must match the saved amount before linking.");
+        AccountId = account.Id;
     }
 
     public void UpdateDetails(string? name, long? target)
@@ -64,8 +80,15 @@ public class SavingsGoal
         }
     }
 
+    private void EnsureLegacyFunding()
+    {
+        if (AccountId is not null)
+            throw new InvalidOperationException("Account-backed savings must be changed through transfers.");
+    }
+
     public void AddFunds(long amount)
     {
+        EnsureLegacyFunding();
         if (amount <= 0)
             throw new ArgumentOutOfRangeException(nameof(amount), "Amount must be positive.");
 
@@ -74,6 +97,7 @@ public class SavingsGoal
 
     public void WithdrawFunds(long amount)
     {
+        EnsureLegacyFunding();
         if (amount <= 0)
             throw new ArgumentOutOfRangeException(nameof(amount), "Amount must be positive.");
 

@@ -46,14 +46,20 @@ public class AccountRepository(OrbitaDbContext db) : IAccountRepository
         return entity.ToDomain();
     }
 
-    public async Task<Account?> AdjustBalanceAsync(Guid id, decimal delta, CancellationToken ct = default)
+    public Task<Account?> AdjustBalanceAsync(Guid id, decimal delta, CancellationToken ct = default)
+        => AdjustBalanceCoreAsync(id, delta, null, ct);
+
+    public Task<Account?> AdjustBalanceWithFloorAsync(Guid id, decimal delta, decimal minimumBalance, CancellationToken ct = default)
+        => AdjustBalanceCoreAsync(id, delta, minimumBalance, ct);
+
+    private async Task<Account?> AdjustBalanceCoreAsync(Guid id, decimal delta, decimal? minimumBalance, CancellationToken ct)
     {
         var now = DateTime.UtcNow;
 
         await db.FlushBeforeSetBasedAsync(ct);
 
         var affected = await db.Accounts
-            .Where(x => x.Id == id)
+            .Where(x => x.Id == id && (!minimumBalance.HasValue || x.Balance + delta >= minimumBalance.Value))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.Balance, x => x.Balance + delta)
                 .SetProperty(x => x.UpdatedAt, now),

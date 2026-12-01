@@ -965,6 +965,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("CreatorId")
                         .HasColumnType("uuid");
 
@@ -984,7 +987,13 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AccountId")
+                        .IsUnique()
+                        .HasFilter("\"AccountId\" IS NOT NULL");
+
                     b.HasIndex("TeamId");
+
+                    b.HasIndex("AccountId", "TeamId");
 
                     b.ToTable("SavingsGoals");
                 });
@@ -1506,6 +1515,17 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.SavingsGoalEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId", "TeamId")
+                        .HasPrincipalKey("Id", "TeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Account");
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.ShoppingListItemEntity", b =>

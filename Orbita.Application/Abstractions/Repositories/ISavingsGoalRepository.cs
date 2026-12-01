@@ -4,6 +4,7 @@ namespace Orbita.Application.Abstractions.Repositories;
 
 public interface ISavingsGoalRepository
 {
+    Task<bool> IsLinkedAccountAsync(Guid accountId, CancellationToken ct = default);
     Task<SavingsGoal?> GetAsync(Guid id, CancellationToken ct = default);
     Task<List<SavingsGoal>> GetByTeamAsync(Guid teamId, CancellationToken ct = default);
     Task<SavingsGoal> CreateAsync(SavingsGoal goal, CancellationToken ct = default);
@@ -11,7 +12,7 @@ public interface ISavingsGoalRepository
     /// <summary>
     /// Обновляет название и цель. Накопленную сумму не трогает - она меняется только
     /// через <see cref="AdjustCurrentAsync"/>. null, если цели нет или target уже меньше
-    /// накопленного (параллельное пополнение).
+    /// накопленного (параллельное пополнение). Для привязанных целей сумма берётся со счёта.
     /// </summary>
     Task<SavingsGoal?> UpdateDetailsAsync(Guid id, string name, long target, CancellationToken ct = default);
 
@@ -22,5 +23,5 @@ public interface ISavingsGoalRepository
     /// </summary>
     Task<SavingsGoal?> AdjustCurrentAsync(Guid id, long delta, CancellationToken ct = default);
 
-    Task DeleteAsync(Guid id, CancellationToken ct = default);
+    Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
 }

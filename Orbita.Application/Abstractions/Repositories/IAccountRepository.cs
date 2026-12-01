@@ -20,5 +20,8 @@ public interface IAccountRepository
     /// </summary>
     Task<Account?> AdjustBalanceAsync(Guid id, decimal delta, CancellationToken ct = default);
 
+    /// <summary>Applies a delta only when the resulting balance is not below the minimum.</summary>
+    Task<Account?> AdjustBalanceWithFloorAsync(Guid id, decimal delta, decimal minimumBalance, CancellationToken ct = default);
+
     Task DeleteAsync(Guid id, CancellationToken ct = default);
 }

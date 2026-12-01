@@ -8,4 +8,6 @@ public class SavingsGoalEntity
     public string Name { get; set; } = default!;
     public long Target { get; set; }
     public long Current { get; set; }
+    public Guid? AccountId { get; set; }
+    public AccountEntity? Account { get; set; }
 }

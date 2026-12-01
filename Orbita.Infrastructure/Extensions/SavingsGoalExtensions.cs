@@ -15,8 +15,19 @@ public static class SavingsGoalExtensions
             TeamId = goal.TeamId.Id,
             Name = goal.Name,
             Target = goal.Target,
-            Current = goal.Current
+            Current = goal.Current,
+            AccountId = goal.AccountId?.Id
         };
+    }
+
+    private static long GetAccountCurrent(SavingsGoalEntity entity)
+    {
+        var account = entity.Account ?? throw new InvalidOperationException("The savings account must be loaded.");
+        if (account.TeamId != entity.TeamId || account.CurrencyCode != "RUB"
+            || account.Scope != Orbita.Domain.Enums.AccountScope.Shared || account.OwnerUserId is not null
+            || account.Balance < 0 || decimal.Round(account.Balance, 2) != account.Balance)
+            throw new InvalidOperationException("Invalid savings account state.");
+        return checked((long)(account.Balance * 100m));
     }
 
     public static SavingsGoal ToDomain(this SavingsGoalEntity entity)
@@ -27,7 +38,8 @@ public static class SavingsGoalExtensions
             teamId: new TeamId(entity.TeamId),
             name: entity.Name,
             target: entity.Target,
-            current: entity.Current
+            current: entity.AccountId.HasValue ? GetAccountCurrent(entity) : entity.Current,
+            accountId: entity.AccountId.HasValue ? new AccountId(entity.AccountId.Value) : null
         );
     }
 }

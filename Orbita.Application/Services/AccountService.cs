@@ -15,6 +15,7 @@ public class AccountService(
     IFinanceCategoryRepository categoryRepository,
     ITeamProvider teamProvider,
     ITeamRepository teamRepository,
+    ISavingsGoalRepository savingsGoalRepository,
     IUnitOfWork unitOfWork) : IAccountService
 {
     public async Task<Result<List<Account>>> GetAsync(Guid userId, CancellationToken ct = default)
@@ -73,6 +74,9 @@ public class AccountService(
         if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
             return Result<Account>.Forbidden("Only the account owner can modify this personal account.");
 
+        if (await savingsGoalRepository.IsLinkedAccountAsync(accountId, ct))
+            return Result<Account>.Conflict("Manage this account through its savings goal.");
+
         if (balance.HasValue && balance.Value != account.Balance)
             return Result<Account>.Conflict("Direct balance changes are not supported. A balance adjustment operation is required.");
 
@@ -118,6 +122,9 @@ public class AccountService(
 
         if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
             return Result.Forbidden("Only the account owner can modify this personal account.");
+
+        if (await savingsGoalRepository.IsLinkedAccountAsync(accountId, ct))
+            return Result.Conflict("A savings goal account cannot be deleted.");
 
         if (await teamRepository.GetFinanceAccountIdAsync(teamId, ct) == accountId)
             return Result.Conflict("The dedicated finance account cannot be deleted.");
@@ -206,6 +213,9 @@ public class AccountService(
             return Result<AccountTransaction>.Fail("Currency is required for a transaction without an account.", ErrorType.Validation);
         }
 
+        if (account is not null && await savingsGoalRepository.IsLinkedAccountAsync(account.Id.Id, ct))
+            return Result<AccountTransaction>.Conflict("Manage this account through its savings goal.");
+
         FinanceCategoryId? finCategoryId = null;
         if (categoryId.HasValue)
         {
@@ -255,6 +265,9 @@ public class AccountService(
         if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
             return Result<AccountTransaction>.Forbidden("Only the account owner can modify this personal account.");
 
+        if (await savingsGoalRepository.IsLinkedAccountAsync(accountId, ct))
+            return Result<AccountTransaction>.Conflict("Manage this account through its savings goal.");
+
         var currency = await currencyRepository.GetAsync(account.CurrencyCode, ct);
         if (currency is null)
             return Result<AccountTransaction>.NotFound("Currency not found.");
@@ -295,6 +308,10 @@ public class AccountService(
         if (from.Scope == AccountScope.Personal && from.OwnerUserId?.Id != userId
             || to.Scope == AccountScope.Personal && to.OwnerUserId?.Id != userId)
             return Result<AccountTransfer>.Forbidden("Only the account owner can modify this personal account.");
+
+        if (await savingsGoalRepository.IsLinkedAccountAsync(fromAccountId, ct)
+            || await savingsGoalRepository.IsLinkedAccountAsync(toAccountId, ct))
+            return Result<AccountTransfer>.Conflict("Use the savings goal endpoints to move these funds.");
 
         var fromCurrency = await currencyRepository.GetAsync(from.CurrencyCode, ct);
         var toCurrency = from.CurrencyCode == to.CurrencyCode
@@ -379,6 +396,9 @@ public class AccountService(
             return Result<AccountTransaction>.Forbidden("Only the author can modify a transaction without an account.");
         }
 
+        if (account is not null && await savingsGoalRepository.IsLinkedAccountAsync(account.Id.Id, ct))
+            return Result<AccountTransaction>.Conflict("Manage this account through its savings goal.");
+
         FinanceCategoryId? finCategoryId = null;
         if (categoryId.HasValue)
         {
@@ -453,6 +473,9 @@ public class AccountService(
         {
             return Result.Forbidden("Only the author can modify a transaction without an account.");
         }
+
+        if (account is not null && await savingsGoalRepository.IsLinkedAccountAsync(account.Id.Id, ct))
+            return Result.Conflict("Manage this account through its savings goal.");
 
         if (transaction.Kind is not (AccountTransactionKind.Expense or AccountTransactionKind.Income))
             return Result.Conflict("This operation requires a dedicated deletion workflow.");
