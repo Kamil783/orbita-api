@@ -31,7 +31,7 @@ namespace Orbita.Api.Controllers
             var result = await teamService.CreateAsync(userId, request.Name, ct);
 
             return result
-                .Map(t => new { id = t.Id.Id.ToString(), name = t.Name })
+                .Map(t => new { id = t.Id.Id.ToString(), name = t.Name, financeAccountId = t.FinanceAccountId?.Id.ToString() })
                 .ToActionResult(HttpContext);
         }
 
@@ -45,7 +45,7 @@ namespace Orbita.Api.Controllers
             var result = await teamService.GetAsync(ct);
 
             return result
-                .Map(x => x.Select(t =>  new { id = t.Id.Id.ToString(), name = t.Name, members = t.TeamMembers.Select(tm => new { Id = tm.UserId, Name = tm.Name, Avatar = tm.AvatarData }) }))
+                .Map(x => x.Select(t =>  new { id = t.Id.Id.ToString(), name = t.Name, financeAccountId = t.FinanceAccountId?.Id.ToString(), members = t.TeamMembers.Select(tm => new { Id = tm.UserId, Name = tm.Name, Avatar = tm.AvatarData }) }))
                 .ToActionResult(HttpContext);
         }
 

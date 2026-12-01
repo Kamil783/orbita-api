@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Orbita.Infrastructure.Entities;
 
@@ -28,6 +28,17 @@ public class TeamEntityConfiguration : IEntityTypeConfiguration<TeamEntity>
             .HasForeignKey(x => x.TeamId)
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
+
+        b.Property(x => x.FinanceAccountId).IsRequired(false);
+        // The composite key also prevents binding an account from a different team.
+        b.HasOne<AccountEntity>()
+            .WithMany()
+            .HasForeignKey(x => new { x.FinanceAccountId, x.Id })
+            .HasPrincipalKey(x => new { x.Id, x.TeamId })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+        b.HasIndex(x => x.FinanceAccountId).IsUnique()
+            .HasFilter("\"FinanceAccountId\" IS NOT NULL");
 
         b.HasIndex(x => x.Id);
     }

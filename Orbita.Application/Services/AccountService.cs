@@ -14,6 +14,7 @@ public class AccountService(
     ICurrencyRepository currencyRepository,
     IFinanceCategoryRepository categoryRepository,
     ITeamProvider teamProvider,
+    ITeamRepository teamRepository,
     IUnitOfWork unitOfWork) : IAccountService
 {
     public async Task<Result<List<Account>>> GetAsync(Guid userId, CancellationToken ct = default)
@@ -82,6 +83,9 @@ public class AccountService(
                 return Result<Account>.NotFound($"Currency '{currencyCode}' not found.");
             currencyCode = currency.Code;
             if (currencyCode != account.CurrencyCode
+                && await teamRepository.GetFinanceAccountIdAsync(teamId, ct) == accountId)
+                return Result<Account>.Conflict("The dedicated finance account must remain in RUB.");
+            if (currencyCode != account.CurrencyCode
                 && await accountTransactionRepository.HasTransactionsAsync(account.Id.Id, ct))
                 return Result<Account>.Conflict("The currency of an account with transactions cannot be changed.");
         }
@@ -114,6 +118,9 @@ public class AccountService(
 
         if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
             return Result.Forbidden("Only the account owner can modify this personal account.");
+
+        if (await teamRepository.GetFinanceAccountIdAsync(teamId, ct) == accountId)
+            return Result.Conflict("The dedicated finance account cannot be deleted.");
 
         if (await accountTransactionRepository.HasTransactionsAsync(accountId, ct))
             return Result.Conflict("An account with transactions cannot be deleted.");

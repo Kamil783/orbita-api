@@ -9,6 +9,9 @@ namespace Orbita.Infrastructure.Repositories;
 
 public class TeamRepository(OrbitaDbContext db) : ITeamRepository
 {
+    public Task<Guid?> GetFinanceAccountIdAsync(Guid teamId, CancellationToken ct = default)
+        => db.Teams.Where(x => x.Id == teamId).Select(x => x.FinanceAccountId).FirstOrDefaultAsync(ct);
+
     public async Task<Team?> GetAsync(Guid teamId, CancellationToken ct = default)
     {
         var entity = await db.Teams
@@ -26,7 +29,8 @@ public class TeamRepository(OrbitaDbContext db) : ITeamRepository
             AvatarData = m.UserProfile.AvatarData,
         });
 
-        return Team.Restore(entity.Id, entity.Name, entity.CreatedAt, entity.UpdatedAt ?? entity.CreatedAt, members);
+        return Team.Restore(entity.Id, entity.Name, entity.CreatedAt, entity.UpdatedAt ?? entity.CreatedAt, members,
+            entity.FinanceAccountId.HasValue ? new AccountId(entity.FinanceAccountId.Value) : null);
     }
 
     public async Task<Team> CreateAsync(Team team, CancellationToken ct = default)
@@ -35,6 +39,7 @@ public class TeamRepository(OrbitaDbContext db) : ITeamRepository
         {
             Id = team.Id.Id,
             Name = team.Name,
+            FinanceAccountId = team.FinanceAccountId?.Id,
             CreatedAt = team.CreatedAt,
             UpdatedAt = team.UpdatedAt
         };
@@ -74,7 +79,8 @@ public class TeamRepository(OrbitaDbContext db) : ITeamRepository
                 Name = m.UserProfile!.Name,
                 AvatarData = m.UserProfile.AvatarData,
             });
-            return Team.Restore(entity.Id, entity.Name, entity.CreatedAt, entity.UpdatedAt ?? entity.CreatedAt, members);
+            return Team.Restore(entity.Id, entity.Name, entity.CreatedAt, entity.UpdatedAt ?? entity.CreatedAt, members,
+                entity.FinanceAccountId.HasValue ? new AccountId(entity.FinanceAccountId.Value) : null);
         }).ToList();
 
         return result;

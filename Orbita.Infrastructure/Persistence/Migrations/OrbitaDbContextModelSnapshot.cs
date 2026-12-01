@@ -1096,6 +1096,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("FinanceAccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1106,7 +1109,13 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FinanceAccountId")
+                        .IsUnique()
+                        .HasFilter("\"FinanceAccountId\" IS NOT NULL");
+
                     b.HasIndex("Id");
+
+                    b.HasIndex("FinanceAccountId", "Id");
 
                     b.ToTable("Teams");
                 });
@@ -1515,6 +1524,15 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Navigation("FinanceTransaction");
 
                     b.Navigation("List");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.TeamEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("FinanceAccountId", "Id")
+                        .HasPrincipalKey("Id", "TeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.TimeEntryEntity", b =>

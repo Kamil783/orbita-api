@@ -4,6 +4,7 @@ namespace Orbita.Application.Abstractions.Repositories;
 
 public interface ITeamRepository
 {
+    Task<Guid?> GetFinanceAccountIdAsync(Guid teamId, CancellationToken ct = default);
     Task<Team?> GetAsync(Guid teamId, CancellationToken ct = default);
     Task<List<Team>> GetAllAsync(CancellationToken ct = default);
     Task<Team> CreateAsync(Team team, CancellationToken ct = default);
