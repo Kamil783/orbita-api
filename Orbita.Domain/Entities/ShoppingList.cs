@@ -55,9 +55,8 @@ public class ShoppingList
 
     public void EnableAccountLedger(Account? account)
     {
-        if (account is not null && (account.TeamId != TeamId || account.Scope != AccountScope.Shared
-            || account.OwnerUserId is not null || account.CurrencyCode != "RUB"))
-            throw new ArgumentException("Shopping lists require a shared RUB account of their team.", nameof(account));
+        if (account is not null && (account.TeamId != TeamId || account.IsArchived || account.CurrencyCode != "RUB"))
+            throw new ArgumentException("Shopping lists require an active RUB account of their team.", nameof(account));
         if (UsesAccountLedger)
         {
             if (AccountId != account?.Id)

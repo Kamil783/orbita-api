@@ -18,17 +18,21 @@ public class AccountService(
     ITeamRepository teamRepository,
     ISavingsGoalRepository savingsGoalRepository,
     IShoppingListRepository shoppingListRepository,
-    IUnitOfWork unitOfWork) : IAccountService
+    IUnitOfWork unitOfWork,
+    IDefaultAccountProvider defaultAccounts,
+    IFinanceAccountProvider financeAccounts,
+    IFinanceBalanceRepository financeBalances) : IAccountService
 {
-    public async Task<Result<List<Account>>> GetAsync(Guid userId, CancellationToken ct = default)
+    public async Task<Result<List<Account>>> GetAsync(Guid userId, CancellationToken ct = default, bool includeArchived = false)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var accounts = await accountRepository.GetByTeamAsync(teamId, ct);
+        await defaultAccounts.EnsureAsync(userId, teamId, ct);
+        var accounts = await accountRepository.GetByTeamAsync(teamId, ct, includeArchived);
         return Result<List<Account>>.Ok(accounts);
     }
 
     public async Task<Result<Account>> CreateAsync(
-        Guid userId, string name, string currencyCode, decimal balance, AccountScope scope, CancellationToken ct = default)
+        Guid userId, string name, string currencyCode, decimal balance, AccountScope scope, CancellationToken ct = default, bool includeInTotal = true)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
 
@@ -53,6 +57,7 @@ public class AccountService(
             return Result<Account>.Fail(ex.Message, ErrorType.Validation);
         }
 
+        account.SetIncludeInTotal(includeInTotal);
         var created = await accountRepository.CreateAsync(account, ct);
 
         await unitOfWork.SaveChangesAsync(ct);
@@ -60,58 +65,54 @@ public class AccountService(
     }
 
     public async Task<Result<Account>> UpdateAsync(
-        Guid userId, Guid accountId,
-        string? name, string? currencyCode, decimal? balance,
-        CancellationToken ct = default)
+        Guid userId, Guid accountId, string? name, string? currencyCode, decimal? balance,
+        CancellationToken ct = default, bool? includeInTotal = null, bool? isArchived = null)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-
         var account = await accountRepository.GetAsync(accountId, ct);
-        if (account is null)
-            return Result<Account>.NotFound("Account not found.");
-
-        if (account.TeamId.Id != teamId)
-            return Result<Account>.Forbidden("Access denied.");
-
+        if (account is null) return Result<Account>.NotFound("Account not found.");
+        if (account.TeamId.Id != teamId) return Result<Account>.Forbidden("Access denied.");
         if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
             return Result<Account>.Forbidden("Only the account owner can modify this personal account.");
-
-        if (await savingsGoalRepository.IsLinkedAccountAsync(accountId, ct))
-            return Result<Account>.Conflict("Manage this account through its savings goal.");
-
+        if (currencyCode is not null && currencyCode.Trim().ToUpperInvariant() != account.CurrencyCode)
+            return Result<Account>.Conflict("Account currency cannot be changed after creation. Create a new account instead.");
         if (balance.HasValue && balance.Value != account.Balance)
             return Result<Account>.Conflict("Direct balance changes are not supported. A balance adjustment operation is required.");
-
-        if (currencyCode is not null)
-        {
-            var currency = await currencyRepository.GetAsync(currencyCode, ct);
-            if (currency is null)
-                return Result<Account>.NotFound($"Currency '{currencyCode}' not found.");
-            currencyCode = currency.Code;
-            if (currencyCode != account.CurrencyCode
-                && await teamRepository.GetFinanceAccountIdAsync(teamId, ct) == accountId)
-                return Result<Account>.Conflict("The dedicated finance account must remain in RUB.");
-            if (currencyCode != account.CurrencyCode
-                && await shoppingListRepository.IsLinkedAccountAsync(accountId, ct))
-                return Result<Account>.Conflict("A shopping list payment account must remain in RUB.");
-            if (currencyCode != account.CurrencyCode
-                && await accountTransactionRepository.HasTransactionsAsync(account.Id.Id, ct))
-                return Result<Account>.Conflict("The currency of an account with transactions cannot be changed.");
-        }
-
+        if ((name is not null || isArchived.HasValue) && await savingsGoalRepository.IsLinkedAccountAsync(accountId, ct))
+            return Result<Account>.Conflict("Manage this account through its savings goal.");
         try
         {
-            account.Update(name, currencyCode);
+            account.Update(name, null);
+            if (includeInTotal.HasValue) account.SetIncludeInTotal(includeInTotal.Value);
+            if (isArchived.HasValue) account.SetArchived(isArchived.Value);
         }
-        catch (Exception ex)
+        catch (ArgumentException ex) { return Result<Account>.Fail(ex.Message, ErrorType.Validation); }
+        catch (InvalidOperationException ex) { return Result<Account>.Conflict(ex.Message); }
+        return await unitOfWork.ExecuteAsync(async token =>
         {
-            return Result<Account>.Fail(ex.Message, ErrorType.Validation);
-        }
+            var updated = await accountRepository.UpdateAsync(account, name is not null, includeInTotal.HasValue, isArchived.HasValue, token);
+            return updated is null
+                ? Result<Account>.Conflict("The account is in use or no longer has a zero balance. Change default/budget bindings before archiving.")
+                : Result<Account>.Ok(updated);
+        }, ct);
+    }
 
-        var updated = await accountRepository.UpdateAsync(account, ct);
+    public async Task<Result<Account>> GetDefaultAsync(Guid userId, CancellationToken ct = default)
+    {
+        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
+        return Result<Account>.Ok(await defaultAccounts.EnsureAsync(userId, teamId, ct));
+    }
 
-        await unitOfWork.SaveChangesAsync(ct);
-        return Result<Account>.Ok(updated);
+    public async Task<Result<Account>> SetDefaultAsync(Guid userId, Guid accountId, CancellationToken ct = default)
+    {
+        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            var result = await defaultAccounts.SetAsync(userId, teamId, accountId, token);
+            if (result.IsSuccess && await financeBalances.GetAsync(teamId, token) is not null)
+                await financeAccounts.EnsureAsync(teamId, token);
+            return result;
+        }, ct);
     }
 
     public async Task<Result> DeleteAsync(Guid userId, Guid accountId, CancellationToken ct = default)
@@ -140,16 +141,17 @@ public class AccountService(
         if (await accountTransactionRepository.HasTransactionsAsync(accountId, ct))
             return Result.Conflict("An account with transactions cannot be deleted.");
 
-        await accountRepository.DeleteAsync(accountId, ct);
-
-        await unitOfWork.SaveChangesAsync(ct);
-        return Result.Ok();
+        return await unitOfWork.ExecuteAsync(async token =>
+            await accountRepository.DeleteAsync(accountId, token)
+                ? Result.Ok()
+                : Result.Conflict("The account has history or is still used as a default, budget or payment source."), ct);
     }
 
     public async Task<Result<AccountsTotal>> GetTotalAsync(Guid userId, CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var accounts = await accountRepository.GetByTeamAsync(teamId, ct);
+        await defaultAccounts.EnsureAsync(userId, teamId, ct);
+        var accounts = await accountRepository.GetByTeamAsync(teamId, ct, includeArchived: true);
 
         var currencies = (await currencyRepository.GetAllAsync(ct))
             .ToDictionary(c => c.Code, c => c, StringComparer.OrdinalIgnoreCase);
@@ -162,7 +164,7 @@ public class AccountService(
             currencies.TryGetValue(account.CurrencyCode, out var currency);
             var converted = currency?.ConvertToRub(account.Balance);
 
-            if (converted.HasValue)
+            if (account.IncludeInTotal && !account.IsArchived && converted.HasValue)
                 total += converted.Value;
 
             items.Add(new AccountTotalItem(account, converted, currency));
@@ -236,6 +238,9 @@ public class AccountService(
             return Result<AccountTransaction>.Fail("Currency is required for a transaction without an account.", ErrorType.Validation);
         }
 
+        if (account?.IsArchived == true)
+            return Result<AccountTransaction>.Conflict("Restore the archived account before changing its operations.");
+
         if (account is not null && await savingsGoalRepository.IsLinkedAccountAsync(account.Id.Id, ct))
             return Result<AccountTransaction>.Conflict("Manage this account through its savings goal.");
 
@@ -291,6 +296,8 @@ public class AccountService(
         if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
             return Result<AccountTransaction>.Forbidden("Only the account owner can modify this personal account.");
 
+        if (account.IsArchived) return Result<AccountTransaction>.Conflict("Restore the archived account before changing its operations.");
+
         if (await savingsGoalRepository.IsLinkedAccountAsync(accountId, ct))
             return Result<AccountTransaction>.Conflict("Manage this account through its savings goal.");
 
@@ -338,6 +345,9 @@ public class AccountService(
             || to.Scope == AccountScope.Personal && to.OwnerUserId?.Id != userId)
             return Result<AccountTransfer>.Forbidden("Only the account owner can modify this personal account.");
 
+        if (from.IsArchived || to.IsArchived)
+            return Result<AccountTransfer>.Conflict("Restore archived accounts before transferring funds.");
+
         if (await savingsGoalRepository.IsLinkedAccountAsync(fromAccountId, ct)
             || await savingsGoalRepository.IsLinkedAccountAsync(toAccountId, ct))
             return Result<AccountTransfer>.Conflict("Use the savings goal endpoints to move these funds.");
@@ -378,7 +388,7 @@ public class AccountService(
             {
                 var updated = await accountRepository.AdjustBalanceAsync(leg.AccountId!.Id, leg.Amount, token);
                 if (updated is null)
-                    return Result<AccountTransfer>.Conflict("Account not found.");
+                    return Result<AccountTransfer>.Conflict("The account is missing or archived.");
             }
 
             return Result<AccountTransfer>.Ok(transfer);
@@ -387,7 +397,7 @@ public class AccountService(
 
     private async Task<bool> HasInvalidFinancePrecisionAsync(Account? account, decimal amount, CancellationToken ct)
         => account is not null && decimal.Round(amount, 2) != amount
-            && await teamRepository.GetFinanceAccountIdAsync(account.TeamId.Id, ct) == account.Id.Id;
+            && await accountRepository.RequiresWholeKopecksAsync(account.Id.Id, ct);
 
     private Task<Result<AccountTransaction>> PersistTransactionAsync(AccountTransaction transaction, CancellationToken ct)
         => unitOfWork.ExecuteAsync(async token =>
@@ -398,7 +408,7 @@ public class AccountService(
                 var updatedAccount = await accountRepository.AdjustBalanceAsync(
                     transaction.AccountId.Id, transaction.Amount, token);
                 if (updatedAccount is null)
-                    return Result<AccountTransaction>.Conflict("Account not found.");
+                    return Result<AccountTransaction>.Conflict("The account is missing or archived.");
             }
 
             return Result<AccountTransaction>.Ok(created);
@@ -432,6 +442,9 @@ public class AccountService(
         {
             return Result<AccountTransaction>.Forbidden("Only the author can modify a transaction without an account.");
         }
+
+        if (account?.IsArchived == true)
+            return Result<AccountTransaction>.Conflict("Restore the archived account before changing its operations.");
 
         if (account is not null && await savingsGoalRepository.IsLinkedAccountAsync(account.Id.Id, ct))
             return Result<AccountTransaction>.Conflict("Manage this account through its savings goal.");
@@ -482,11 +495,11 @@ public class AccountService(
                 return Result<AccountTransaction>.Conflict("The transaction has changed or was deleted. Reload it before editing.");
 
             var delta = transaction.Amount - oldAmount;
-            if (account is not null && delta != 0m)
+            if (account is not null)
             {
                 var updatedAccount = await accountRepository.AdjustBalanceAsync(account.Id.Id, delta, token);
                 if (updatedAccount is null)
-                    return Result<AccountTransaction>.Conflict("Account not found.");
+                    return Result<AccountTransaction>.Conflict("The account is missing or archived.");
             }
 
             return Result<AccountTransaction>.Ok(updated);
@@ -519,6 +532,9 @@ public class AccountService(
             return Result.Forbidden("Only the author can modify a transaction without an account.");
         }
 
+        if (account?.IsArchived == true)
+            return Result.Conflict("Restore the archived account before changing its operations.");
+
         if (account is not null && await savingsGoalRepository.IsLinkedAccountAsync(account.Id.Id, ct))
             return Result.Conflict("Manage this account through its savings goal.");
 
@@ -538,7 +554,7 @@ public class AccountService(
                 var updatedAccount = await accountRepository.AdjustBalanceAsync(
                     account.Id.Id, -transaction.Amount, token);
                 if (updatedAccount is null)
-                    return Result.Conflict("Account not found.");
+                    return Result.Conflict("The account is missing or archived.");
             }
 
             return Result.Ok();

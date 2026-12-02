@@ -11,6 +11,8 @@ public class AccountEntity
     public string CurrencyCode { get; set; } = default!;
     public decimal Balance { get; set; }
     public decimal OpeningBalance { get; set; }
+    public bool IncludeInTotal { get; set; } = true;
+    public bool IsArchived { get; set; }
     public AccountScope Scope { get; set; }
     public Guid? OwnerUserId { get; set; }
     public DateTime CreatedAt { get; set; }

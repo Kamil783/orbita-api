@@ -24,7 +24,8 @@ public static class SavingsGoalExtensions
     {
         var account = entity.Account ?? throw new InvalidOperationException("The savings account must be loaded.");
         if (account.TeamId != entity.TeamId || account.CurrencyCode != "RUB"
-            || account.Scope != Orbita.Domain.Enums.AccountScope.Shared || account.OwnerUserId is not null
+            || account.Scope == Orbita.Domain.Enums.AccountScope.Shared && account.OwnerUserId is not null
+            || account.Scope == Orbita.Domain.Enums.AccountScope.Personal && account.OwnerUserId != entity.CreatorId
             || account.Balance < 0 || decimal.Round(account.Balance, 2) != account.Balance)
             throw new InvalidOperationException("Invalid savings account state.");
         return checked((long)(account.Balance * 100m));

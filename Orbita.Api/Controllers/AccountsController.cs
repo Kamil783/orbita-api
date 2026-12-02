@@ -14,16 +14,32 @@ namespace Orbita.Api.Controllers;
 public class AccountsController(IAccountService accountService) : AuthorizedControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> GetAll(CancellationToken ct)
+    public async Task<IActionResult> GetAll([FromQuery] bool includeArchived, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        var res = await accountService.GetAsync(userId, ct);
+        var res = await accountService.GetAsync(userId, ct, includeArchived);
 
         return res
             .Map(items => items.Select(ToResponse).ToList())
             .ToActionResult(HttpContext);
+    }
+
+    [HttpGet("default")]
+    public async Task<IActionResult> GetDefault(CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        var result = await accountService.GetDefaultAsync(userId, ct);
+        return result.Map(ToResponse).ToActionResult(HttpContext);
+    }
+
+    [HttpPut("default")]
+    public async Task<IActionResult> SetDefault([FromBody] SetDefaultAccountRequest request, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        var result = await accountService.SetDefaultAsync(userId, request.AccountId, ct);
+        return result.Map(ToResponse).ToActionResult(HttpContext);
     }
 
     [HttpGet("total")]
@@ -44,6 +60,8 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
                     Name = i.Account.Name,
                     CurrencyCode = i.Account.CurrencyCode,
                     Balance = i.Account.Balance,
+                    IncludeInTotal = i.Account.IncludeInTotal,
+                    IsArchived = i.Account.IsArchived,
                     ConvertedRub = i.ConvertedRub
                 }).ToList()
             })
@@ -68,7 +86,7 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
                 .ToActionResult(HttpContext);
 
         var res = await accountService.CreateAsync(
-            userId, request.Name, request.CurrencyCode, request.Balance, scope.Value, ct);
+            userId, request.Name, request.CurrencyCode, request.Balance, scope.Value, ct, request.IncludeInTotal);
 
         return res
             .Map(ToResponse)
@@ -115,7 +133,7 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
             return Unauthorized();
 
         var res = await accountService.UpdateAsync(
-            userId, id, request.Name, request.CurrencyCode, request.Balance, ct);
+            userId, id, request.Name, request.CurrencyCode, request.Balance, ct, request.IncludeInTotal, request.IsArchived);
 
         return res
             .Map(ToResponse)
@@ -291,6 +309,8 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
         Name = a.Name,
         CurrencyCode = a.CurrencyCode,
         Balance = a.Balance,
+        IncludeInTotal = a.IncludeInTotal,
+        IsArchived = a.IsArchived,
         OpeningBalance = a.OpeningBalance,
         Scope = a.Scope switch
         {

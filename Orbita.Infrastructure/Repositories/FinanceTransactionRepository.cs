@@ -15,7 +15,7 @@ public class FinanceTransactionRepository(OrbitaDbContext db) : IFinanceTransact
     private IQueryable<AccountTransactionEntity> Compatible() => db.AccountTransactions.AsNoTracking()
         .Where(x => x.CurrencyCode == "RUB" && x.Amount % 0.01m == 0
             && (x.Kind == AccountTransactionKind.Expense || x.Kind == AccountTransactionKind.Income)
-            && (x.AccountId == null || db.Teams.Any(t => t.Id == x.TeamId && t.FinanceAccountId == x.AccountId)));
+            && (x.AccountId == null || db.FinanceAccountSources.Any(s => s.TeamId == x.TeamId && s.AccountId == x.AccountId)));
 
     public async Task<List<FinanceTransaction>> GetForUserAsync(Guid teamId, Guid creatorId, CancellationToken ct = default)
         => (await Compatible().Where(x => x.TeamId == teamId).OrderByDescending(x => x.OccurredOn)

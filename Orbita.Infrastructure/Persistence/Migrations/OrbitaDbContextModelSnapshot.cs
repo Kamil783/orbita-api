@@ -171,6 +171,16 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<bool>("IncludeInTotal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("IsArchived")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -203,6 +213,8 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Accounts", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Accounts_Archived_ZeroBalance", "NOT \"IsArchived\" OR \"Balance\" = 0");
+
                             t.HasCheckConstraint("CK_Accounts_Scope_OwnerUserId", "(\"Scope\" = 1 AND \"OwnerUserId\" IS NOT NULL) OR (\"Scope\" = 2 AND \"OwnerUserId\" IS NULL)");
                         });
                 });
@@ -563,6 +575,21 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.ToTable("Currencies");
                 });
 
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceAccountSourceEntity", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("AccountId");
+
+                    b.HasIndex("AccountId", "TeamId");
+
+                    b.ToTable("FinanceAccountSources", (string)null);
+                });
+
             modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceBalanceEntity", b =>
                 {
                     b.Property<Guid>("TeamId")
@@ -570,6 +597,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.Property<long>("Balance")
                         .HasColumnType("bigint");
+
+                    b.Property<Guid?>("CurrentAccountId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTime?>("LastMonthClosedAt")
                         .HasColumnType("timestamp with time zone");
@@ -581,6 +611,8 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("TeamId");
+
+                    b.HasIndex("CurrentAccountId", "TeamId");
 
                     b.ToTable("FinanceBalances");
                 });
@@ -1298,6 +1330,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("DefaultAccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Email")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
@@ -1352,7 +1387,12 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TeamId");
 
-                    b.ToTable("AspNetUsers", (string)null);
+                    b.HasIndex("DefaultAccountId", "TeamId");
+
+                    b.ToTable("AspNetUsers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Users_DefaultAccount_Team", "\"DefaultAccountId\" IS NULL OR \"TeamId\" IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.UserProfileEntity", b =>
@@ -1503,6 +1543,25 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Task");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceAccountSourceEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId", "TeamId")
+                        .HasPrincipalKey("Id", "TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceBalanceEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CurrentAccountId", "TeamId")
+                        .HasPrincipalKey("Id", "TeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceTransactionEntity", b =>
@@ -1673,6 +1732,12 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.HasOne("Orbita.Infrastructure.Entities.TeamEntity", null)
                         .WithMany("TeamMembers")
                         .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultAccountId", "TeamId")
+                        .HasPrincipalKey("Id", "TeamId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

@@ -12,8 +12,7 @@ public class FinanceBalanceRepository(OrbitaDbContext db, IFinanceAccountProvide
 {
     private IQueryable<BalanceRow> Rows() =>
         from b in db.FinanceBalances.AsNoTracking()
-        join t in db.Teams on b.TeamId equals t.Id
-        join a in db.Accounts on t.FinanceAccountId equals (Guid?)a.Id
+        join a in db.Accounts on b.CurrentAccountId equals (Guid?)a.Id
         select new BalanceRow { TeamId = b.TeamId, Balance = a.Balance, Previous = b.PreviousMonthBalance,
             ClosedAt = b.LastMonthClosedAt, UpdatedAt = a.UpdatedAt };
 
@@ -42,8 +41,8 @@ public class FinanceBalanceRepository(OrbitaDbContext db, IFinanceAccountProvide
             UPDATE "FinanceBalances" AS b
             SET "PreviousMonthBalance" = (a."Balance" * 100)::bigint,
                 "LastMonthClosedAt" = {currentMonthStart}, "UpdatedAt" = {now}
-            FROM "Teams" AS t JOIN "Accounts" AS a ON a."Id" = t."FinanceAccountId"
-            WHERE b."TeamId" = {teamId} AND t."Id" = b."TeamId"
+            FROM "Accounts" AS a
+            WHERE b."TeamId" = {teamId} AND a."Id" = b."CurrentAccountId"
                 AND (b."LastMonthClosedAt" IS NULL OR b."LastMonthClosedAt" < {currentMonthStart});
             """, ct);
         return affected > 0;

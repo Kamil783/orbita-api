@@ -30,6 +30,10 @@ public class AccountEntityConfiguration : IEntityTypeConfiguration<AccountEntity
             .IsRequired();
 
         b.Property(x => x.OpeningBalance).HasColumnType("numeric(28,8)").IsRequired();
+        b.Property(x => x.IncludeInTotal).HasDefaultValue(true).IsRequired();
+        b.Property(x => x.IsArchived).HasDefaultValue(false).IsRequired();
+        b.ToTable("Accounts", table => table.HasCheckConstraint(
+            "CK_Accounts_Archived_ZeroBalance", "NOT \"IsArchived\" OR \"Balance\" = 0"));
 
         b.Property(x => x.CreatedAt).IsRequired();
         b.Property(x => x.UpdatedAt).IsRequired();

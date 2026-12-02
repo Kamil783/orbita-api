@@ -35,7 +35,7 @@ public class WritePathPersistenceTests : IAsyncLifetime
         await _db.SaveChangesAsync();
 
         _uow = new UnitOfWork(_db, NullLogger<UnitOfWork>.Instance);
-        _teamProvider = new TeamProvider(new TeamRepository(_db), _uow);
+        _teamProvider = new TeamProvider(_db);
         _service = new RecurringTaskService(new RecurringTaskRepository(_db), _teamProvider, _uow);
     }
 

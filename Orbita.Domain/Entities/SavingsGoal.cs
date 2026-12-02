@@ -51,9 +51,9 @@ public class SavingsGoal
     public void LinkAccount(Account account)
     {
         ArgumentNullException.ThrowIfNull(account);
-        if (account.TeamId != TeamId || account.Scope != AccountScope.Shared
-            || account.OwnerUserId is not null || account.CurrencyCode != "RUB")
-            throw new ArgumentException("A savings goal requires a shared RUB account of its team.", nameof(account));
+        if (account.TeamId != TeamId || account.IsArchived || account.CurrencyCode != "RUB"
+            || account.Scope == AccountScope.Personal && account.OwnerUserId != CreatorId)
+            throw new ArgumentException("A savings goal requires an active RUB account owned by its creator or shared with its team.", nameof(account));
         if (AccountId is not null && AccountId != account.Id)
             throw new InvalidOperationException("The savings account cannot be replaced.");
         if (account.Balance != Current / 100m)

@@ -4,9 +4,9 @@ using Orbita.Domain.ValueObjects;
 namespace Orbita.Domain.Entities;
 
 /// <summary>
-/// Дополнительный счёт пользователя в произвольной валюте. Принадлежит команде
-/// (как и FinanceBalance), но создатель фиксируется отдельно. Баланс хранится как
-/// decimal(28,8) - хватает и для фиата (до 2 знаков), и для крипты (до 8).
+/// Счёт в одной неизменяемой валюте. Видимость определяется командой, права изменения —
+/// областью счёта и владельцем. Остаток хранится с точностью до восьми знаков;
+/// начальный остаток и операции образуют единый реестр.
 /// </summary>
 public class Account
 {
@@ -17,6 +17,8 @@ public class Account
     public string CurrencyCode { get; private set; } = default!;
     public decimal Balance { get; private set; }
     public decimal OpeningBalance { get; private set; }
+    public bool IncludeInTotal { get; private set; } = true;
+    public bool IsArchived { get; private set; }
     public AccountScope Scope { get; private set; }
     public UserId? OwnerUserId { get; private set; }
     public DateTime CreatedAt { get; private set; }
@@ -53,7 +55,7 @@ public class Account
         AccountId id, UserId creatorId, TeamId teamId,
         string name, string currencyCode, decimal balance, decimal openingBalance,
         AccountScope scope, UserId? ownerUserId,
-        DateTime createdAt, DateTime updatedAt)
+        DateTime createdAt, DateTime updatedAt, bool includeInTotal = true, bool isArchived = false)
     {
         ValidateAccountScope(scope, ownerUserId);
         return new Account
@@ -68,7 +70,9 @@ public class Account
             Scope = scope,
             OwnerUserId = ownerUserId,
             CreatedAt = createdAt,
-            UpdatedAt = updatedAt
+            UpdatedAt = updatedAt,
+            IncludeInTotal = includeInTotal,
+            IsArchived = isArchived
         };
     }
 
@@ -83,9 +87,24 @@ public class Account
         if (currencyCode is not null)
         {
             ValidateCurrencyCode(currencyCode);
-            CurrencyCode = currencyCode.Trim().ToUpperInvariant();
+            if (currencyCode.Trim().ToUpperInvariant() != CurrencyCode)
+                throw new InvalidOperationException("Account currency cannot be changed after creation.");
         }
 
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void SetIncludeInTotal(bool include)
+    {
+        IncludeInTotal = include;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void SetArchived(bool archived)
+    {
+        if (archived && Balance != 0m)
+            throw new InvalidOperationException("Only an account with a zero balance can be archived.");
+        IsArchived = archived;
         UpdatedAt = DateTime.UtcNow;
     }
 

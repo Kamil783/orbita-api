@@ -15,6 +15,8 @@ public static class AccountExtensions
         CurrencyCode = a.CurrencyCode,
         Balance = a.Balance,
         OpeningBalance = a.OpeningBalance,
+        IncludeInTotal = a.IncludeInTotal,
+        IsArchived = a.IsArchived,
         Scope = a.Scope,
         OwnerUserId = a.OwnerUserId?.Id,
         CreatedAt = a.CreatedAt,
@@ -33,5 +35,5 @@ public static class AccountExtensions
             scope: e.Scope,
             ownerUserId: e.OwnerUserId is Guid ownerId ? new UserId(ownerId) : null,
             e.CreatedAt,
-            e.UpdatedAt);
+            e.UpdatedAt, includeInTotal: e.IncludeInTotal, isArchived: e.IsArchived);
 }

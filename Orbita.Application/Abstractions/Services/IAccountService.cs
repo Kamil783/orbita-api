@@ -7,14 +7,17 @@ namespace Orbita.Application.Abstractions.Services;
 
 public interface IAccountService
 {
-    Task<Result<List<Account>>> GetAsync(Guid userId, CancellationToken ct = default);
+    Task<Result<List<Account>>> GetAsync(Guid userId, CancellationToken ct = default, bool includeArchived = false);
 
-    Task<Result<Account>> CreateAsync(Guid userId, string name, string currencyCode, decimal balance, AccountScope scope, CancellationToken ct = default);
+    Task<Result<Account>> GetDefaultAsync(Guid userId, CancellationToken ct = default);
+    Task<Result<Account>> SetDefaultAsync(Guid userId, Guid accountId, CancellationToken ct = default);
+
+    Task<Result<Account>> CreateAsync(Guid userId, string name, string currencyCode, decimal balance, AccountScope scope, CancellationToken ct = default, bool includeInTotal = true);
 
     Task<Result<Account>> UpdateAsync(
         Guid userId, Guid accountId,
         string? name, string? currencyCode, decimal? balance,
-        CancellationToken ct = default);
+        CancellationToken ct = default, bool? includeInTotal = null, bool? isArchived = null);
 
     Task<Result> DeleteAsync(Guid userId, Guid accountId, CancellationToken ct = default);
 

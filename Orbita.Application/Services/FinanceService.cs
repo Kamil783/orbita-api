@@ -201,12 +201,13 @@ public class FinanceService(
             name: name,
             target: target);
 
-        await financeAccounts.EnsureAsync(teamId, ct);
+        var source = await financeAccounts.EnsureAsync(teamId, ct);
         return await unitOfWork.ExecuteAsync(async token =>
         {
             var accountName = $"Накопления: {name}";
             var account = Account.Create(new UserId(userId), new TeamId(teamId),
-                accountName[..Math.Min(accountName.Length, 100)], "RUB", 0m, AccountScope.Shared, null);
+                accountName[..Math.Min(accountName.Length, 100)], "RUB", 0m, source.Scope,
+                source.Scope == AccountScope.Personal ? new UserId(userId) : null);
             await accountRepository.CreateAsync(account, token);
             goal.LinkAccount(account);
             var created = await savingsGoalRepository.CreateAsync(goal, token);
@@ -224,6 +225,13 @@ public class FinanceService(
 
         if (goal.TeamId.Id != teamId)
             return Result<SavingsGoal>.Forbidden("Access denied.");
+
+        if (goal.AccountId is not null)
+        {
+            var account = await accountRepository.GetAsync(goal.AccountId.Id, ct);
+            if (account?.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
+                return Result<SavingsGoal>.Forbidden("Only the owner can modify this personal savings goal.");
+        }
 
         try
         {
@@ -358,8 +366,8 @@ public class FinanceService(
             name: name,
             isFromBalance: fromBalance);
 
-        var financeAccount = await financeAccounts.EnsureAsync(teamId, ct);
-        list.EnableAccountLedger(fromBalance ? financeAccount : null);
+        var financeAccount = fromBalance ? await financeAccounts.EnsureAsync(teamId, ct) : null;
+        list.EnableAccountLedger(financeAccount);
 
         var created = await shoppingListRepository.CreateAsync(list, ct);
 

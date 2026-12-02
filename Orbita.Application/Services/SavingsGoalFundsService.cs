@@ -8,13 +8,14 @@ using Orbita.Domain.ValueObjects;
 
 namespace Orbita.Application.Services;
 
-/// <summary>Moves RUB between the dedicated finance account and a goal account.</summary>
+/// <summary>Moves RUB between a goal and the authorized personal default or shared team source.</summary>
 public sealed class SavingsGoalFundsService(
     IAccountRepository accounts,
     IAccountTransactionRepository transactions,
     ICurrencyRepository currencies,
     ISavingsGoalRepository goals,
-    ITeamRepository teams,
+    IFinanceAccountProvider financeAccounts,
+    IDefaultAccountProvider defaultAccounts,
     ITeamProvider teamProvider,
     IUnitOfWork unitOfWork) : ISavingsGoalFundsService
 {
@@ -28,14 +29,20 @@ public sealed class SavingsGoalFundsService(
             return Result<SavingsGoal>.Forbidden("Access denied.");
         if (goal.AccountId is null)
             return Result<SavingsGoal>.Conflict("The savings goal is not linked to an account.");
-        var financeAccountId = await teams.GetFinanceAccountIdAsync(teamId, ct);
-        if (!financeAccountId.HasValue || financeAccountId.Value == goal.AccountId.Id)
-            return Result<SavingsGoal>.Conflict("A separate finance account must be configured.");
-
-        var financeAccount = await accounts.GetAsync(financeAccountId.Value, ct);
         var savingsAccount = await accounts.GetAsync(goal.AccountId.Id, ct);
-        if (!IsSharedRubAccount(financeAccount, teamId) || !IsSharedRubAccount(savingsAccount, teamId))
-            return Result<SavingsGoal>.Conflict("Savings movements require two shared RUB accounts of this team.");
+        if (savingsAccount is null || savingsAccount.TeamId.Id != teamId)
+            return Result<SavingsGoal>.Conflict("The savings account is missing.");
+        if (savingsAccount.Scope == AccountScope.Personal && savingsAccount.OwnerUserId?.Id != userId)
+            return Result<SavingsGoal>.Forbidden("Only the owner can move funds in this personal savings account.");
+        var financeAccount = savingsAccount.Scope == AccountScope.Personal
+            ? await defaultAccounts.EnsureAsync(userId, teamId, ct)
+            : await financeAccounts.EnsureAsync(teamId, ct);
+        if (financeAccount.Id == savingsAccount.Id)
+            return Result<SavingsGoal>.Conflict("The savings source and destination must be different accounts.");
+        if (financeAccount.Scope == AccountScope.Personal && financeAccount.OwnerUserId?.Id != userId)
+            return Result<SavingsGoal>.Forbidden("Only the owner can move funds in this personal account.");
+        if (!IsActiveRubAccount(financeAccount, teamId) || !IsActiveRubAccount(savingsAccount, teamId))
+            return Result<SavingsGoal>.Conflict("Savings movements require two active RUB accounts of this team.");
         var currency = await currencies.GetAsync("RUB", ct);
         if (currency is null)
             return Result<SavingsGoal>.Conflict("RUB is missing from the currency dictionary.");
@@ -67,7 +74,6 @@ public sealed class SavingsGoalFundsService(
         }, ct);
     }
 
-    private static bool IsSharedRubAccount(Account? account, Guid teamId)
-        => account is not null && account.TeamId.Id == teamId && account.Scope == AccountScope.Shared
-            && account.OwnerUserId is null && account.CurrencyCode == "RUB";
+    private static bool IsActiveRubAccount(Account? account, Guid teamId)
+        => account is not null && account.TeamId.Id == teamId && !account.IsArchived && account.CurrencyCode == "RUB";
 }
