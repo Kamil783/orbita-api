@@ -372,6 +372,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = l.Id.Id.ToString(),
                 Name = l.Name,
                 ListType = ShoppingListHelper.ResolveListType(l, userId),
+                AccountId = l.AccountId?.Id.ToString(),
+                UsesAccountLedger = l.UsesAccountLedger,
                 Pinned = l.Pinned,
                 CreatedAt = new DateTimeOffset(l.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
                 Items = l.Items.Select(i => new ShoppingListItemResponse
@@ -379,6 +381,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                     Id = i.Id.Id.ToString(),
                     Name = i.Name,
                     Price = i.Price,
+                    TransactionId = i.AccountTransactionId?.Id.ToString(),
                     Bought = i.Bought,
                     Order = i.Order
                 }).ToList()
@@ -400,6 +403,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = l.Id.Id.ToString(),
                 Name = l.Name,
                 ListType = ShoppingListHelper.ResolveListType(l, userId),
+                AccountId = l.AccountId?.Id.ToString(),
+                UsesAccountLedger = l.UsesAccountLedger,
                 Pinned = l.Pinned,
                 CreatedAt = new DateTimeOffset(l.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
                 Items = l.Items.Select(i => new ShoppingListItemResponse
@@ -407,6 +412,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                     Id = i.Id.Id.ToString(),
                     Name = i.Name,
                     Price = i.Price,
+                    TransactionId = i.AccountTransactionId?.Id.ToString(),
                     Bought = i.Bought,
                     Order = i.Order
                 }).ToList()
@@ -428,6 +434,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = l.Id.Id.ToString(),
                 Name = l.Name,
                 ListType = ShoppingListHelper.ResolveListType(l, userId),
+                AccountId = l.AccountId?.Id.ToString(),
+                UsesAccountLedger = l.UsesAccountLedger,
                 Pinned = l.Pinned,
                 CreatedAt = new DateTimeOffset(l.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
                 Items = l.Items.Select(i => new ShoppingListItemResponse
@@ -435,6 +443,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                     Id = i.Id.Id.ToString(),
                     Name = i.Name,
                     Price = i.Price,
+                    TransactionId = i.AccountTransactionId?.Id.ToString(),
                     Bought = i.Bought,
                     Order = i.Order
                 }).ToList()
@@ -467,6 +476,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = i.Id.Id.ToString(),
                 Name = i.Name,
                 Price = i.Price,
+                TransactionId = i.AccountTransactionId?.Id.ToString(),
                 Bought = i.Bought,
                 Order = i.Order
             })
@@ -498,6 +508,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = i.Id.Id.ToString(),
                 Name = i.Name,
                 Price = i.Price,
+                TransactionId = i.AccountTransactionId?.Id.ToString(),
                 Bought = i.Bought,
                 Order = i.Order
             })
@@ -518,6 +529,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = i.Id.Id.ToString(),
                 Name = i.Name,
                 Price = i.Price,
+                TransactionId = i.AccountTransactionId?.Id.ToString(),
                 Bought = i.Bought,
                 Order = i.Order
             })

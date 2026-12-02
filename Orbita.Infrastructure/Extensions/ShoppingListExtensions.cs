@@ -15,6 +15,8 @@ public static class ShoppingListExtensions
             TeamId = list.TeamId.Id,
             Name = list.Name,
             IsFromBalance = list.IsFromBalance,
+            UsesAccountLedger = list.UsesAccountLedger,
+            AccountId = list.AccountId?.Id,
             Pinned = list.Pinned,
             CreatedAt = list.CreatedAt,
             Items = list.Items.Select(i => i.ToEntity()).ToList()
@@ -31,7 +33,9 @@ public static class ShoppingListExtensions
             isFromBalance: entity.IsFromBalance,
             pinned: entity.Pinned,
             createdAt: entity.CreatedAt,
-            items: entity.Items.Select(i => i.ToDomain()).ToList()
+            items: entity.Items.Select(i => i.ToDomain()).ToList(),
+            usesAccountLedger: entity.UsesAccountLedger,
+            accountId: entity.AccountId.HasValue ? new AccountId(entity.AccountId.Value) : null
         );
     }
 
@@ -42,6 +46,7 @@ public static class ShoppingListExtensions
             Id = item.Id.Id,
             ListId = item.ListId.Id,
             FinanceTransactionId = item.FinanceTransactionId?.Id,
+            AccountTransactionId = item.AccountTransactionId?.Id,
             Name = item.Name,
             Price = item.Price,
             Bought = item.Bought,
@@ -58,7 +63,8 @@ public static class ShoppingListExtensions
             name: entity.Name,
             price: entity.Price,
             bought: entity.Bought,
-            order: entity.Order
+            order: entity.Order,
+            accountTransactionId: entity.AccountTransactionId.HasValue ? new AccountTransactionId(entity.AccountTransactionId.Value) : null
         );
     }
 }

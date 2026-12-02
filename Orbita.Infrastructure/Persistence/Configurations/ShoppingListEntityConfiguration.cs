@@ -37,6 +37,17 @@ public class ShoppingListEntityConfiguration : IEntityTypeConfiguration<Shopping
             .HasForeignKey(x => x.ListId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        b.Property(x => x.UsesAccountLedger).IsRequired();
+        b.Property(x => x.AccountId).IsRequired(false);
+        b.HasOne<AccountEntity>().WithMany()
+            .HasForeignKey(x => new { x.AccountId, x.TeamId })
+            .HasPrincipalKey(x => new { x.Id, x.TeamId })
+            .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
+        b.ToTable("ShoppingLists", table => table.HasCheckConstraint(
+            "CK_ShoppingLists_AccountLedger_Source",
+            "(NOT \"UsesAccountLedger\" AND \"AccountId\" IS NULL) OR " +
+            "(\"UsesAccountLedger\" AND \"IsFromBalance\" = (\"AccountId\" IS NOT NULL))"));
+
         b.HasIndex(x => x.TeamId);
     }
 }

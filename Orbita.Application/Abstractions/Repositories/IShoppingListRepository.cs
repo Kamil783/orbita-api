@@ -4,6 +4,7 @@ namespace Orbita.Application.Abstractions.Repositories;
 
 public interface IShoppingListRepository
 {
+    Task<bool> IsLinkedAccountAsync(Guid accountId, CancellationToken ct = default);
     Task<List<ShoppingList>> GetForUserAsync(Guid teamId, Guid creatorId, CancellationToken ct = default);
     Task<ShoppingList?> GetAsync(Guid id, CancellationToken ct = default);
     Task<ShoppingList> CreateAsync(ShoppingList list, CancellationToken ct = default);

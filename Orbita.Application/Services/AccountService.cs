@@ -16,6 +16,7 @@ public class AccountService(
     ITeamProvider teamProvider,
     ITeamRepository teamRepository,
     ISavingsGoalRepository savingsGoalRepository,
+    IShoppingListRepository shoppingListRepository,
     IUnitOfWork unitOfWork) : IAccountService
 {
     public async Task<Result<List<Account>>> GetAsync(Guid userId, CancellationToken ct = default)
@@ -90,6 +91,9 @@ public class AccountService(
                 && await teamRepository.GetFinanceAccountIdAsync(teamId, ct) == accountId)
                 return Result<Account>.Conflict("The dedicated finance account must remain in RUB.");
             if (currencyCode != account.CurrencyCode
+                && await shoppingListRepository.IsLinkedAccountAsync(accountId, ct))
+                return Result<Account>.Conflict("A shopping list payment account must remain in RUB.");
+            if (currencyCode != account.CurrencyCode
                 && await accountTransactionRepository.HasTransactionsAsync(account.Id.Id, ct))
                 return Result<Account>.Conflict("The currency of an account with transactions cannot be changed.");
         }
@@ -128,6 +132,9 @@ public class AccountService(
 
         if (await teamRepository.GetFinanceAccountIdAsync(teamId, ct) == accountId)
             return Result.Conflict("The dedicated finance account cannot be deleted.");
+
+        if (await shoppingListRepository.IsLinkedAccountAsync(accountId, ct))
+            return Result.Conflict("An account used by shopping lists cannot be deleted.");
 
         if (await accountTransactionRepository.HasTransactionsAsync(accountId, ct))
             return Result.Conflict("An account with transactions cannot be deleted.");

@@ -17,6 +17,8 @@ public class FinanceService(
     ISavingsGoalFundsService savingsGoalFundsService,
     ISpendingLimitRepository spendingLimitRepository,
     IShoppingListRepository shoppingListRepository,
+    IShoppingListPaymentService shoppingListPaymentService,
+    IAccountRepository accountRepository,
     IRecurringPaymentRepository recurringPaymentRepository,
     IPlannedPurchaseRepository plannedPurchaseRepository,
     ITeamRepository teamRepository,
@@ -495,6 +497,15 @@ public class FinanceService(
             name: name,
             isFromBalance: fromBalance);
 
+        var financeAccountId = await teamRepository.GetFinanceAccountIdAsync(teamId, ct);
+        if (financeAccountId.HasValue)
+        {
+            var source = fromBalance ? await accountRepository.GetAsync(financeAccountId.Value, ct) : null;
+            if (fromBalance && source is null)
+                return Result<ShoppingList>.Conflict("Finance account not found.");
+            list.EnableAccountLedger(source);
+        }
+
         var created = await shoppingListRepository.CreateAsync(list, ct);
 
         await unitOfWork.SaveChangesAsync(ct);
@@ -617,6 +628,9 @@ public class FinanceService(
         if (item.ListId.Id != listId)
             return Result<ShoppingListItem>.NotFound("Shopping list item not found.");
 
+        if (!list.UsesAccountLedger && await teamRepository.GetFinanceAccountIdAsync(teamId, ct) is not null)
+            return Result<ShoppingListItem>.Conflict("The shopping list must be migrated before changing payments.");
+
         if (item.Bought == bought)
             return Result<ShoppingListItem>.Ok(item);
 
@@ -629,6 +643,12 @@ public class FinanceService(
                 var sync = await SyncBoughtItemTransactionAsync(userId, item, list, token);
                 if (!sync.IsSuccess)
                     return Result<ShoppingListItem>.Fail(sync.Error!.Message, sync.Error.Type);
+            }
+            else if (list.UsesAccountLedger)
+            {
+                var cancelled = await shoppingListPaymentService.CancelAsync(userId, list, item, token);
+                if (!cancelled.IsSuccess)
+                    return Result<ShoppingListItem>.Fail(cancelled.Error!.Message, cancelled.Error.Type);
             }
             else if (item.FinanceTransactionId is not null)
             {
@@ -652,8 +672,21 @@ public class FinanceService(
     /// </summary>
     private async Task<Result> SyncBoughtItemTransactionAsync(Guid userId, ShoppingListItem item, ShoppingList list, CancellationToken ct)
     {
-        if (!item.Price.HasValue)
+        if (list.UsesAccountLedger)
+            return await shoppingListPaymentService.SyncAsync(userId, list, item, ct);
+        if (await teamRepository.GetFinanceAccountIdAsync(list.TeamId.Id, ct) is not null)
+            return Result.Conflict("The shopping list must be migrated before recording payments.");
+        if (item.Price is null or <= 0)
+        {
+            if (item.FinanceTransactionId is not null)
+            {
+                var deleted = await DeleteTransactionAsync(userId, item.FinanceTransactionId.Id, ct);
+                if (!deleted.IsSuccess && deleted.Error!.Type != ErrorType.NotFound)
+                    return deleted;
+                item.RemoveFinanceTransaction();
+            }
             return Result.Ok();
+        }
 
         if (item.FinanceTransactionId is null)
         {

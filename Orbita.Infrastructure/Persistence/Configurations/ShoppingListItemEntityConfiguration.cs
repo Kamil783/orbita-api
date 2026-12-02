@@ -36,6 +36,13 @@ public class ShoppingListItemEntityConfiguration : IEntityTypeConfiguration<Shop
             .HasForeignKey<ShoppingListItemEntity>(x => x.FinanceTransactionId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        b.HasOne(x => x.AccountTransaction).WithOne()
+            .HasForeignKey<ShoppingListItemEntity>(x => x.AccountTransactionId)
+            .OnDelete(DeleteBehavior.SetNull);
+        b.ToTable("ShoppingListItems", table => table.HasCheckConstraint(
+            "CK_ShoppingListItems_SingleLedger",
+            "\"FinanceTransactionId\" IS NULL OR \"AccountTransactionId\" IS NULL"));
+
         b.HasIndex(x => new { x.ListId, x.Order });
     }
 }
