@@ -55,17 +55,26 @@ public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransact
     public async Task<AccountTransaction?> UpdateAsync(AccountTransaction transaction, CancellationToken ct = default)
     {
         await db.FlushBeforeSetBasedAsync(ct);
-        var affected = await db.AccountTransactions
-            .Where(x => x.Id == transaction.Id.Id && x.TeamId == transaction.TeamId.Id && x.Version == transaction.Version)
-            .ExecuteUpdateAsync(update => update
-                .SetProperty(x => x.CategoryId, transaction.CategoryId == null ? (Guid?)null : transaction.CategoryId.Id)
-                .SetProperty(x => x.Title, transaction.Title)
-                .SetProperty(x => x.Amount, transaction.Amount)
-                .SetProperty(x => x.Kind, transaction.Kind)
-                .SetProperty(x => x.AmountRub, transaction.AmountRub)
-                .SetProperty(x => x.OccurredOn, transaction.OccurredOn)
-                .SetProperty(x => x.UpdatedAt, transaction.UpdatedAt)
-                .SetProperty(x => x.Version, x => x.Version + 1), ct);
+        int affected;
+        try
+        {
+            affected = await db.AccountTransactions
+                .Where(x => x.Id == transaction.Id.Id && x.TeamId == transaction.TeamId.Id && x.Version == transaction.Version)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(x => x.AccountId, transaction.AccountId == null ? (Guid?)null : transaction.AccountId.Id)
+                    .SetProperty(x => x.CategoryId, transaction.CategoryId == null ? (Guid?)null : transaction.CategoryId.Id)
+                    .SetProperty(x => x.Title, transaction.Title)
+                    .SetProperty(x => x.Amount, transaction.Amount)
+                    .SetProperty(x => x.Kind, transaction.Kind)
+                    .SetProperty(x => x.AmountRub, transaction.AmountRub)
+                    .SetProperty(x => x.OccurredOn, transaction.OccurredOn)
+                    .SetProperty(x => x.UpdatedAt, transaction.UpdatedAt)
+                    .SetProperty(x => x.Version, x => x.Version + 1), ct);
+        }
+        catch (Npgsql.PostgresException ex) when (ex.SqlState == Npgsql.PostgresErrorCodes.ForeignKeyViolation)
+        {
+            return null;
+        }
         db.DetachTracked<AccountTransactionEntity>(x => x.Id == transaction.Id.Id);
         return affected == 1 ? await GetAsync(transaction.Id.Id, ct) : null;
     }

@@ -50,7 +50,8 @@ public interface IAccountService
     Task<Result<AccountTransaction>> UpdateTransactionAsync(
         Guid userId, Guid transactionId,
         Guid? categoryId, string? title, decimal? amount, DateOnly? occurredOn,
-        CancellationToken ct = default, long? expectedVersion = null);
+        CancellationToken ct = default, long? expectedVersion = null,
+        TransactionSourceChange? sourceChange = null, bool updateCategory = true);
 
     Task<Result> DeleteTransactionAsync(Guid userId, Guid transactionId, CancellationToken ct = default, long? expectedVersion = null);
 }

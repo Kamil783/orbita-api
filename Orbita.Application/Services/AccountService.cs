@@ -414,94 +414,90 @@ public class AccountService(
             return Result<AccountTransaction>.Ok(created);
         }, ct);
 
+    private async Task<Result<Account?>> ReadEditableSourceAsync(
+        Guid userId, Guid teamId, Guid creatorId, Guid? accountId, string currencyCode, CancellationToken ct)
+    {
+        if (!accountId.HasValue)
+            return creatorId == userId ? Result<Account?>.Ok(null)
+                : Result<Account?>.Forbidden("Only the author can modify or select a transaction without an account.");
+        var account = await accountRepository.GetAsync(accountId.Value, ct);
+        if (account is null) return Result<Account?>.NotFound("Account not found.");
+        if (account.TeamId.Id != teamId) return Result<Account?>.Forbidden("Access denied.");
+        if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
+            return Result<Account?>.Forbidden("Only the account owner can modify this personal account.");
+        if (account.IsArchived)
+            return Result<Account?>.Conflict("Restore the archived account before changing its operations.");
+        if (account.CurrencyCode != currencyCode)
+            return Result<Account?>.Conflict("The source must use the transaction's currency. Currency exchange requires a separate workflow.");
+        if (await savingsGoalRepository.IsLinkedAccountAsync(account.Id.Id, ct))
+            return Result<Account?>.Conflict("Manage this account through its savings goal.");
+        return Result<Account?>.Ok(account);
+    }
+
     public async Task<Result<AccountTransaction>> UpdateTransactionAsync(
         Guid userId, Guid transactionId,
         Guid? categoryId, string? title, decimal? amount, DateOnly? occurredOn,
-        CancellationToken ct = default, long? expectedVersion = null)
+        CancellationToken ct = default, long? expectedVersion = null,
+        TransactionSourceChange? sourceChange = null, bool updateCategory = true)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-
         var transaction = await accountTransactionRepository.GetAsync(transactionId, ct);
-        if (transaction is null)
-            return Result<AccountTransaction>.NotFound("Account transaction not found.");
-        if (transaction.TeamId.Id != teamId)
-            return Result<AccountTransaction>.Forbidden("Access denied.");
-
-        Account? account = null;
-        if (transaction.AccountId is not null)
-        {
-            account = await accountRepository.GetAsync(transaction.AccountId.Id, ct);
-            if (account is null)
-                return Result<AccountTransaction>.NotFound("Account not found.");
-            if (account.TeamId.Id != teamId)
-                return Result<AccountTransaction>.Forbidden("Access denied.");
-            if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
-                return Result<AccountTransaction>.Forbidden("Only the account owner can modify this personal account.");
-        }
-        else if (transaction.CreatorId.Id != userId)
-        {
-            return Result<AccountTransaction>.Forbidden("Only the author can modify a transaction without an account.");
-        }
-
-        if (account?.IsArchived == true)
-            return Result<AccountTransaction>.Conflict("Restore the archived account before changing its operations.");
-
-        if (account is not null && await savingsGoalRepository.IsLinkedAccountAsync(account.Id.Id, ct))
-            return Result<AccountTransaction>.Conflict("Manage this account through its savings goal.");
-
-        if (amount.HasValue && await HasInvalidFinancePrecisionAsync(account, amount.Value, ct))
+        if (transaction is null) return Result<AccountTransaction>.NotFound("Account transaction not found.");
+        if (transaction.TeamId.Id != teamId) return Result<AccountTransaction>.Forbidden("Access denied.");
+        var oldSource = await ReadEditableSourceAsync(userId, teamId, transaction.CreatorId.Id,
+            transaction.AccountId?.Id, transaction.CurrencyCode, ct);
+        if (!oldSource.IsSuccess) return Result<AccountTransaction>.Fail(oldSource.Error!.Message, oldSource.Error.Type);
+        if (transaction.Kind is not (AccountTransactionKind.Expense or AccountTransactionKind.Income))
+            return Result<AccountTransaction>.Conflict("This operation requires a dedicated modification workflow.");
+        if (expectedVersion.HasValue && (expectedVersion <= 0 || transaction.Version != expectedVersion))
+            return Result<AccountTransaction>.Conflict("The transaction has changed. Reload it before editing.");
+        var newSource = oldSource;
+        if (sourceChange is not null && sourceChange.AccountId != transaction.AccountId?.Id)
+            newSource = await ReadEditableSourceAsync(userId, teamId, transaction.CreatorId.Id,
+                sourceChange.AccountId, transaction.CurrencyCode, ct);
+        if (!newSource.IsSuccess) return Result<AccountTransaction>.Fail(newSource.Error!.Message, newSource.Error.Type);
+        if (await HasInvalidFinancePrecisionAsync(newSource.Value, amount ?? transaction.Amount, ct))
             return Result<AccountTransaction>.Fail("The finance account requires whole kopecks.", ErrorType.Validation);
 
         FinanceCategoryId? finCategoryId = null;
-        if (categoryId.HasValue)
+        if (updateCategory && categoryId.HasValue)
         {
             var category = await categoryRepository.GetAsync(categoryId.Value, ct);
             if (category is null || category.TeamId.Id != teamId)
                 return Result<AccountTransaction>.NotFound("Category not found.");
             finCategoryId = category.Id;
         }
-
-        if (transaction.Kind is not (AccountTransactionKind.Expense or AccountTransactionKind.Income))
-            return Result<AccountTransaction>.Conflict("This operation requires a dedicated modification workflow.");
-
-        if (expectedVersion.HasValue && (expectedVersion <= 0 || transaction.Version != expectedVersion))
-            return Result<AccountTransaction>.Conflict("The transaction has changed. Reload it before editing.");
-
         var oldAmount = transaction.Amount;
-
+        var oldAccountId = transaction.AccountId?.Id;
         try
         {
-            // categoryId → PUT-семантика (значение всегда применяется, null = снять).
-            transaction.SetCategoryId(finCategoryId);
-
-            if (title is not null)
-                transaction.SetTitle(title);
-
-            if (amount.HasValue)
-                transaction.SetAmount(amount.Value);
-
-            if (occurredOn.HasValue)
-                transaction.SetOccurredOn(occurredOn.Value);
+            if (updateCategory) transaction.SetCategoryId(finCategoryId);
+            if (title is not null) transaction.SetTitle(title);
+            if (amount.HasValue) transaction.SetAmount(amount.Value);
+            if (occurredOn.HasValue) transaction.SetOccurredOn(occurredOn.Value);
+            if (sourceChange is not null) transaction.ChangeSource(newSource.Value);
         }
-        catch (Exception ex)
-        {
-            return Result<AccountTransaction>.Fail(ex.Message, ErrorType.Validation);
-        }
+        catch (ArgumentException ex) { return Result<AccountTransaction>.Fail(ex.Message, ErrorType.Validation); }
+        catch (InvalidOperationException ex) { return Result<AccountTransaction>.Conflict(ex.Message); }
+        catch (OverflowException) { return Result<AccountTransaction>.Fail("The amount or its RUB equivalent is too large.", ErrorType.Validation); }
 
         return await unitOfWork.ExecuteAsync(async token =>
         {
             var updated = await accountTransactionRepository.UpdateAsync(transaction, token);
             if (updated is null)
-                return Result<AccountTransaction>.Conflict("The transaction has changed or was deleted. Reload it before editing.");
-
-            var delta = transaction.Amount - oldAmount;
-            if (account is not null)
+                return Result<AccountTransaction>.Conflict("The transaction changed or its source is unavailable. Reload it before editing.");
+            var deltas = new Dictionary<Guid, decimal>();
+            if (oldAccountId.HasValue) deltas[oldAccountId.Value] = -oldAmount;
+            if (transaction.AccountId is not null)
             {
-                var updatedAccount = await accountRepository.AdjustBalanceAsync(account.Id.Id, delta, token);
-                if (updatedAccount is null)
-                    return Result<AccountTransaction>.Conflict("The account is missing or archived.");
+                var id = transaction.AccountId.Id;
+                deltas[id] = deltas.GetValueOrDefault(id) + transaction.Amount;
             }
-
+            // All multi-account workflows acquire balance locks in the same order.
+            // Keep zero deltas too: they protect metadata-only changes against concurrent archiving.
+            foreach (var (id, delta) in deltas.OrderBy(x => x.Key))
+                if (await accountRepository.AdjustBalanceAsync(id, delta, token) is null)
+                    return Result<AccountTransaction>.Conflict("A source account is missing or archived. No changes were saved.");
             return Result<AccountTransaction>.Ok(updated);
         }, ct);
     }

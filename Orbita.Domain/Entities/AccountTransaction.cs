@@ -144,6 +144,16 @@ public class AccountTransaction
         };
     }
 
+    public void ChangeSource(Account? account)
+    {
+        if (Kind is not (AccountTransactionKind.Expense or AccountTransactionKind.Income))
+            throw new InvalidOperationException("Only ordinary income and expenses can change their payment source.");
+        if (account is not null && (account.TeamId != TeamId || account.CurrencyCode != CurrencyCode || account.IsArchived))
+            throw new InvalidOperationException("The new source must be an active account of the same team and currency.");
+        AccountId = account?.Id;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
     public void SetTitle(string title)
     {
         ValidateTitle(title);

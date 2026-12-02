@@ -3,6 +3,7 @@ using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
 using Orbita.Application.Helpers;
+using Orbita.Application.Models;
 using Orbita.Domain.Entities;
 using Orbita.Domain.Enums;
 using Orbita.Domain.ValueObjects;
@@ -161,18 +162,26 @@ public class FinanceService(
 
     public async Task<Result<FinanceTransaction>> UpdateTransactionAsync(
         Guid userId, Guid transactionId, Guid? categoryId, string? title, long? amount,
-        bool? fromBalance, DateTime? createdAt, CancellationToken ct = default)
+        bool? fromBalance, DateTime? createdAt, CancellationToken ct = default, bool updateCategory = true)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
         var existing = await transactionRepository.GetAsync(transactionId, ct);
         if (existing is null) return Result<FinanceTransaction>.NotFound("Transaction not found.");
         if (existing.TeamId.Id != teamId) return Result<FinanceTransaction>.Forbidden("Access denied.");
-        if (fromBalance.HasValue && fromBalance.Value != existing.IsFromBalance)
-            return Result<FinanceTransaction>.Conflict("The transaction source cannot be changed. Create a separate operation.");
-        var result = await accountService.UpdateTransactionAsync(userId, transactionId, categoryId, title,
-            amount.HasValue ? amount.Value / 100m : null,
-            createdAt.HasValue ? DateOnly.FromDateTime(createdAt.Value) : null, ct);
-        return result.Map(LegacyFinanceProjection.ToLegacy);
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            TransactionSourceChange? sourceChange = null;
+            if (fromBalance.HasValue && fromBalance.Value != existing.IsFromBalance)
+            {
+                var target = fromBalance.Value ? await financeAccounts.EnsureAsync(teamId, token) : null;
+                sourceChange = new TransactionSourceChange(target?.Id.Id);
+            }
+            var result = await accountService.UpdateTransactionAsync(userId, transactionId, categoryId, title,
+                amount.HasValue ? amount.Value / 100m : null,
+                createdAt.HasValue ? DateOnly.FromDateTime(createdAt.Value) : null, token,
+                sourceChange: sourceChange, updateCategory: updateCategory);
+            return result.Map(LegacyFinanceProjection.ToLegacy);
+        }, ct);
     }
 
     public async Task<Result> DeleteTransactionAsync(Guid userId, Guid transactionId, CancellationToken ct = default)

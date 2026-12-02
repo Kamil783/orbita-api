@@ -247,7 +247,9 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
             request.Title,
             request.Amount,
             occurredOn,
-            ct, expectedVersion: request.Version);
+            ct, expectedVersion: request.Version,
+            sourceChange: request.HasAccountId ? new TransactionSourceChange(request.AccountId) : null,
+            updateCategory: request.HasCategoryId);
 
         return res
             .Map(ToTransactionResponse)

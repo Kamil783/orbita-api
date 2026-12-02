@@ -2,6 +2,8 @@
 
 Настройки счетов, архив и личный основной счёт описаны в [accounts-lifecycle.md](accounts-lifecycle.md).
 
+Исправление источника без удаления операции описано в [transaction-source-correction.md](transaction-source-correction.md).
+
 ## Версия операции
 
 Каждая операция `/api/Accounts/transactions` возвращает положительное целое `version`.
