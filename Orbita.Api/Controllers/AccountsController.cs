@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
+using Orbita.Api.Filters;
 using Orbita.Api.Extensions;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
 using Orbita.Contracts.ApiDto.Wallet.Requests;
 using Orbita.Contracts.ApiDto.Wallet.Responses;
 using Orbita.Domain.Enums;
+using Orbita.Application.Models;
 
 namespace Orbita.Api.Controllers;
 
@@ -74,6 +76,7 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
     }
 
     [HttpPost("transfers")]
+    [Idempotent("accounts.transfers.create")]
     public async Task<IActionResult> CreateTransfer([FromBody] CreateAccountTransferRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -92,6 +95,7 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
     }
 
     [HttpPost("{id:guid}/adjustments")]
+    [Idempotent("accounts.adjustments.create")]
     public async Task<IActionResult> CreateAdjustment(
         Guid id, [FromBody] CreateAccountAdjustmentRequest request, CancellationToken ct)
     {
@@ -129,19 +133,59 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
     }
 
     [HttpGet("transactions")]
-    public async Task<IActionResult> GetTransactions([FromQuery] Guid? accountId, [FromQuery] bool withoutAccount, CancellationToken ct)
+    public async Task<IActionResult> GetTransactions([FromQuery] TransactionQueryRequest request, CancellationToken ct)
     {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        var filter = ParseFilter(request);
+        if (!filter.IsSuccess) return filter.ToActionResult(HttpContext);
+        var res = await accountService.QueryTransactionsAsync(userId, filter.Value!, ct);
+        return res.Map(items => items.Select(ToTransactionResponse).ToList()).ToActionResult(HttpContext);
+    }
 
-        var res = await accountService.GetTransactionsAsync(userId, accountId, withoutAccount, ct);
-
-        return res
-            .Map(items => items.Select(ToTransactionResponse).ToList())
+    [HttpGet("transactions/page")]
+    public async Task<IActionResult> GetTransactionPage([FromQuery] TransactionPageRequest request, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        var filter = ParseFilter(request);
+        if (!filter.IsSuccess) return filter.ToActionResult(HttpContext);
+        var res = await accountService.GetTransactionPageAsync(userId, filter.Value!, request.Page, request.PageSize, ct);
+        return res.Map(page => new PagedResult<AccountTransactionResponse>(
+            page.Items.Select(ToTransactionResponse).ToList(), page.Page, page.PageSize, page.TotalCount))
             .ToActionResult(HttpContext);
     }
 
+    [HttpGet("analytics")]
+    public async Task<IActionResult> GetAnalytics([FromQuery] TransactionQueryRequest request, CancellationToken ct)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        var filter = ParseFilter(request);
+        if (!filter.IsSuccess) return filter.ToActionResult(HttpContext);
+        var res = await accountService.GetAnalyticsAsync(userId, filter.Value!, ct);
+        return res.ToActionResult(HttpContext);
+    }
+
+    private static Result<TransactionFilter> ParseFilter(TransactionQueryRequest request)
+    {
+        AccountTransactionKind? kind = null;
+        AccountScope? scope = null;
+        if (request.Kind is not null)
+        {
+            if (!Enum.TryParse<AccountTransactionKind>(request.Kind, true, out var value) || !Enum.IsDefined(value))
+                return Result<TransactionFilter>.Fail("kind must be expense, income, transfer or adjustment.", ErrorType.Validation);
+            kind = value;
+        }
+        if (request.Scope is not null)
+        {
+            if (!Enum.TryParse<AccountScope>(request.Scope, true, out var value) || !Enum.IsDefined(value))
+                return Result<TransactionFilter>.Fail("scope must be personal or shared.", ErrorType.Validation);
+            scope = value;
+        }
+        return Result<TransactionFilter>.Ok(new(request.From, request.To, request.AccountId, request.CategoryId,
+            request.WithoutAccount, request.CreatorId, kind, scope));
+    }
+
     [HttpPost("transactions")]
+    [Idempotent("accounts.transactions.create")]
     public async Task<IActionResult> CreateTransaction([FromBody] CreateAccountTransactionRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
@@ -176,13 +220,16 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
             return Result.Fail("Date and occurredOn must refer to the same calendar date.", ErrorType.Validation)
                 .ToActionResult(HttpContext);
 
+        if (request.Version is <= 0)
+            return Result.Fail("version must be positive.", ErrorType.Validation).ToActionResult(HttpContext);
+
         var res = await accountService.UpdateTransactionAsync(
             userId, id,
             request.CategoryId,
             request.Title,
             request.Amount,
             occurredOn,
-            ct);
+            ct, expectedVersion: request.Version);
 
         return res
             .Map(ToTransactionResponse)
@@ -190,12 +237,14 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
     }
 
     [HttpDelete("transactions/{id:guid}")]
-    public async Task<IActionResult> DeleteTransaction(Guid id, CancellationToken ct)
+    public async Task<IActionResult> DeleteTransaction(Guid id, [FromQuery] long? version, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        var res = await accountService.DeleteTransactionAsync(userId, id, ct);
+        if (version is <= 0)
+            return Result.Fail("version must be positive.", ErrorType.Validation).ToActionResult(HttpContext);
+        var res = await accountService.DeleteTransactionAsync(userId, id, ct, expectedVersion: version);
         return res.ToActionResult(HttpContext);
     }
 
@@ -209,6 +258,7 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
     private static AccountTransactionResponse ToTransactionResponse(Domain.Entities.AccountTransaction t) => new()
     {
         Id = t.Id.Id.ToString(),
+        Version = t.Version,
         AccountId = t.AccountId?.Id.ToString(),
         CreatorId = t.CreatorId.Id.ToString(),
         CategoryId = t.CategoryId?.Id.ToString(),

@@ -255,14 +255,20 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<Guid?>("TransferGroupId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L);
 
                     b.HasKey("Id");
 
@@ -278,11 +284,15 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("\"TransferGroupId\" IS NOT NULL");
 
+                    b.HasIndex("TeamId", "CategoryId", "OccurredOn");
+
                     b.ToTable("AccountTransactions", null, t =>
                         {
                             t.HasCheckConstraint("CK_AccountTransactions_Kind_Amount_AccountId", "(\"Kind\" = 1 AND \"Amount\" < 0) OR (\"Kind\" = 2 AND \"Amount\" > 0) OR (\"Kind\" IN (3, 4) AND \"Amount\" <> 0 AND \"AccountId\" IS NOT NULL)");
 
                             t.HasCheckConstraint("CK_AccountTransactions_TransferGroup", "(\"Kind\" = 3 AND \"TransferGroupId\" IS NOT NULL AND \"TransferGroupId\" <> '00000000-0000-0000-0000-000000000000' AND \"CategoryId\" IS NULL) OR (\"Kind\" <> 3 AND \"TransferGroupId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_AccountTransactions_Version", "\"Version\" > 0");
                         });
                 });
 
@@ -656,6 +666,42 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.HasIndex("TeamId", "CreatedAt");
 
                     b.ToTable("FinanceTransactions");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.IdempotentRequestEntity", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Operation")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Body")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int?>("StatusCode")
+                        .HasColumnType("integer");
+
+                    b.HasKey("UserId", "Operation", "Key");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("IdempotentRequests", (string)null);
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.Mapping.BacklogTaskAssigneeEntity", b =>
@@ -1467,6 +1513,15 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.IdempotentRequestEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.Mapping.BacklogTaskAssigneeEntity", b =>

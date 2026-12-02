@@ -10,6 +10,7 @@ public class AccountTransactionEntity
     public Guid TeamId { get; set; }
     public Guid? CategoryId { get; set; }
     public string Title { get; set; } = default!;
+    public long Version { get; set; } = 1;
     public decimal Amount { get; set; }
     public AccountTransactionKind Kind { get; set; }
     public Guid? TransferGroupId { get; set; }

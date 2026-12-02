@@ -6,6 +6,8 @@ namespace Orbita.Contracts.ApiDto.Wallet.Requests;
 /// </summary>
 public sealed class UpdateAccountTransactionRequest
 {
+    /// <summary>Version returned by the API. Omit only for legacy clients.</summary>
+    public long? Version { get; set; }
     public string? Title { get; set; }
     public decimal? Amount { get; set; }
     public Guid? CategoryId { get; set; }

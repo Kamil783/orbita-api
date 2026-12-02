@@ -28,6 +28,7 @@ public class OrbitaDbContext(DbContextOptions<OrbitaDbContext> options) : Identi
     public DbSet<CurrencyEntity> Currencies => Set<CurrencyEntity>();
     public DbSet<AccountEntity> Accounts => Set<AccountEntity>();
     public DbSet<AccountTransactionEntity> AccountTransactions => Set<AccountTransactionEntity>();
+    public DbSet<IdempotentRequestEntity> IdempotentRequests => Set<IdempotentRequestEntity>();
     public DbSet<TeamCapacityEntity> TeamCapacities => Set<TeamCapacityEntity>();
     public DbSet<TimeEntryEntity> TimeEntries => Set<TimeEntryEntity>();
     public DbSet<TeamEntity> Teams => Set<TeamEntity>();

@@ -60,7 +60,9 @@ public sealed class ShoppingListPaymentService(
     {
         if (transaction.TeamId != list.TeamId)
             return Result.Forbidden("Access denied.");
-        if (transaction.AccountId != list.AccountId || transaction.CurrencyCode != "RUB"
+        // Existing payments keep their actual source, which may differ from the list's planned source.
+        // AccountService enforces modification rights against the payment's own account or author.
+        if (transaction.CurrencyCode != "RUB"
             || transaction.Kind != AccountTransactionKind.Expense)
             return Result.Conflict("The linked payment no longer matches the shopping list.");
         return Result.Ok();

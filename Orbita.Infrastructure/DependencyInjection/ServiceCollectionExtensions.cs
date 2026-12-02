@@ -111,9 +111,11 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<IShoppingListRepository, ShoppingListRepository>();
         services.AddScoped<ITeamProvider, TeamProvider>();
+        services.AddScoped<IFinanceAccountProvider, FinanceAccountProvider>();
         services.AddScoped<IAppNotificationRepository, AppNotificationRepository>();
         services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IIdempotencyStore, IdempotencyStore>();
 
         services.AddSignalR();
 

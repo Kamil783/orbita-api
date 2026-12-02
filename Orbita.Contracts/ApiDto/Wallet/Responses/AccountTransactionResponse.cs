@@ -2,6 +2,7 @@ namespace Orbita.Contracts.ApiDto.Wallet.Responses;
 
 public sealed class AccountTransactionResponse
 {
+    public long Version { get; set; }
     public string Id { get; init; } = default!;
     public string? AccountId { get; init; }
     public string CreatorId { get; init; } = default!;

@@ -1,5 +1,6 @@
 using Orbita.Application.Models.Results;
 using Orbita.Domain.Entities;
+using Orbita.Application.Models;
 using Orbita.Domain.Enums;
 
 namespace Orbita.Application.Abstractions.Services;
@@ -23,6 +24,10 @@ public interface IAccountService
     /// </summary>
     Task<Result<AccountsTotal>> GetTotalAsync(Guid userId, CancellationToken ct = default);
 
+    Task<Result<List<AccountTransaction>>> QueryTransactionsAsync(Guid userId, TransactionFilter filter, CancellationToken ct = default);
+    Task<Result<PagedResult<AccountTransaction>>> GetTransactionPageAsync(Guid userId, TransactionFilter filter, int page, int pageSize, CancellationToken ct = default);
+    Task<Result<TransactionAnalytics>> GetAnalyticsAsync(Guid userId, TransactionFilter filter, CancellationToken ct = default);
+
     Task<Result<List<AccountTransaction>>> GetTransactionsAsync(Guid userId, Guid? accountId, bool withoutAccount, CancellationToken ct = default);
 
     Task<Result<AccountTransaction>> CreateTransactionAsync(
@@ -42,7 +47,7 @@ public interface IAccountService
     Task<Result<AccountTransaction>> UpdateTransactionAsync(
         Guid userId, Guid transactionId,
         Guid? categoryId, string? title, decimal? amount, DateOnly? occurredOn,
-        CancellationToken ct = default);
+        CancellationToken ct = default, long? expectedVersion = null);
 
-    Task<Result> DeleteTransactionAsync(Guid userId, Guid transactionId, CancellationToken ct = default);
+    Task<Result> DeleteTransactionAsync(Guid userId, Guid transactionId, CancellationToken ct = default, long? expectedVersion = null);
 }

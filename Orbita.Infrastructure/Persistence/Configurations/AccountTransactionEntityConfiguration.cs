@@ -11,13 +11,17 @@ public class AccountTransactionEntityConfiguration : IEntityTypeConfiguration<Ac
         b.HasKey(x => x.Id);
         b.Property(x => x.Id).ValueGeneratedNever();
 
+        b.Property(x => x.Version).HasDefaultValue(1L).IsConcurrencyToken().IsRequired();
+        b.ToTable("AccountTransactions", table => table.HasCheckConstraint(
+            "CK_AccountTransactions_Version", "\"Version\" > 0"));
+        b.HasIndex(x => new { x.TeamId, x.CategoryId, x.OccurredOn });
         b.Property(x => x.AccountId).IsRequired(false);
         b.Property(x => x.CreatorId).IsRequired();
         b.Property(x => x.TeamId).IsRequired();
         b.Property(x => x.CategoryId).IsRequired(false);
 
         b.Property(x => x.Title)
-            .HasMaxLength(200)
+            .HasMaxLength(500)
             .IsRequired();
 
         b.Property(x => x.Amount)

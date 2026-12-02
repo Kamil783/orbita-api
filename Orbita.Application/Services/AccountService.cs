@@ -3,6 +3,7 @@ using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
 using Orbita.Domain.Entities;
+using Orbita.Application.Models;
 using Orbita.Domain.Enums;
 using Orbita.Domain.ValueObjects;
 
@@ -170,28 +171,43 @@ public class AccountService(
         return Result<AccountsTotal>.Ok(new AccountsTotal(total, items));
     }
 
-    public async Task<Result<List<AccountTransaction>>> GetTransactionsAsync(Guid userId, Guid? accountId, bool withoutAccount, CancellationToken ct = default)
+    public Task<Result<List<AccountTransaction>>> GetTransactionsAsync(Guid userId, Guid? accountId, bool withoutAccount, CancellationToken ct = default)
+        => QueryTransactionsAsync(userId, new(AccountId: accountId, WithoutAccount: withoutAccount), ct);
+
+    private async Task<Result<Guid>> ValidateQueryAsync(Guid userId, TransactionFilter filter, CancellationToken ct)
     {
-        if (accountId.HasValue && withoutAccount)
-            return Result<List<AccountTransaction>>.Fail(
-                "accountId and withoutAccount cannot be used together.", ErrorType.Validation);
-
+        if (filter.Validate() is { } error) return Result<Guid>.Fail(error, ErrorType.Validation);
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-
-        if (accountId.HasValue)
+        if (filter.AccountId.HasValue)
         {
-            var account = await accountRepository.GetAsync(accountId.Value, ct);
-            if (account is null)
-                return Result<List<AccountTransaction>>.NotFound("Account not found.");
-            if (account.TeamId.Id != teamId)
-                return Result<List<AccountTransaction>>.Forbidden("Access denied.");
-
-            var byAccount = await accountTransactionRepository.GetByAccountAsync(accountId.Value, ct);
-            return Result<List<AccountTransaction>>.Ok(byAccount);
+            var account = await accountRepository.GetAsync(filter.AccountId.Value, ct);
+            if (account is null) return Result<Guid>.NotFound("Account not found.");
+            if (account.TeamId.Id != teamId) return Result<Guid>.Forbidden("Access denied.");
         }
+        return Result<Guid>.Ok(teamId);
+    }
 
-        var byTeam = await accountTransactionRepository.GetByTeamAsync(teamId, withoutAccount, ct);
-        return Result<List<AccountTransaction>>.Ok(byTeam);
+    public async Task<Result<List<AccountTransaction>>> QueryTransactionsAsync(Guid userId, TransactionFilter filter, CancellationToken ct = default)
+    {
+        var team = await ValidateQueryAsync(userId, filter, ct);
+        if (!team.IsSuccess) return Result<List<AccountTransaction>>.Fail(team.Error!.Message, team.Error.Type);
+        return Result<List<AccountTransaction>>.Ok(await accountTransactionRepository.QueryAsync(team.Value, filter, ct));
+    }
+
+    public async Task<Result<PagedResult<AccountTransaction>>> GetTransactionPageAsync(Guid userId, TransactionFilter filter, int page, int pageSize, CancellationToken ct = default)
+    {
+        if (page < 1 || pageSize is < 1 or > 200 || (long)(page - 1) * pageSize > int.MaxValue)
+            return Result<PagedResult<AccountTransaction>>.Fail("page must be positive; pageSize must be between 1 and 200.", ErrorType.Validation);
+        var team = await ValidateQueryAsync(userId, filter, ct);
+        if (!team.IsSuccess) return Result<PagedResult<AccountTransaction>>.Fail(team.Error!.Message, team.Error.Type);
+        return Result<PagedResult<AccountTransaction>>.Ok(await accountTransactionRepository.GetPageAsync(team.Value, filter, page, pageSize, ct));
+    }
+
+    public async Task<Result<TransactionAnalytics>> GetAnalyticsAsync(Guid userId, TransactionFilter filter, CancellationToken ct = default)
+    {
+        var team = await ValidateQueryAsync(userId, filter, ct);
+        if (!team.IsSuccess) return Result<TransactionAnalytics>.Fail(team.Error!.Message, team.Error.Type);
+        return Result<TransactionAnalytics>.Ok(await accountTransactionRepository.GetAnalyticsAsync(team.Value, filter, ct));
     }
 
     public async Task<Result<AccountTransaction>> CreateTransactionAsync(
@@ -222,6 +238,9 @@ public class AccountService(
 
         if (account is not null && await savingsGoalRepository.IsLinkedAccountAsync(account.Id.Id, ct))
             return Result<AccountTransaction>.Conflict("Manage this account through its savings goal.");
+
+        if (await HasInvalidFinancePrecisionAsync(account, amount, ct))
+            return Result<AccountTransaction>.Fail("The finance account requires whole kopecks.", ErrorType.Validation);
 
         FinanceCategoryId? finCategoryId = null;
         if (categoryId.HasValue)
@@ -275,6 +294,9 @@ public class AccountService(
         if (await savingsGoalRepository.IsLinkedAccountAsync(accountId, ct))
             return Result<AccountTransaction>.Conflict("Manage this account through its savings goal.");
 
+        if (await HasInvalidFinancePrecisionAsync(account, amount, ct))
+            return Result<AccountTransaction>.Fail("The finance account requires whole kopecks.", ErrorType.Validation);
+
         var currency = await currencyRepository.GetAsync(account.CurrencyCode, ct);
         if (currency is null)
             return Result<AccountTransaction>.NotFound("Currency not found.");
@@ -320,6 +342,10 @@ public class AccountService(
             || await savingsGoalRepository.IsLinkedAccountAsync(toAccountId, ct))
             return Result<AccountTransfer>.Conflict("Use the savings goal endpoints to move these funds.");
 
+        if (await HasInvalidFinancePrecisionAsync(from, fromAmount, ct)
+            || await HasInvalidFinancePrecisionAsync(to, toAmount, ct))
+            return Result<AccountTransfer>.Fail("The finance account requires whole kopecks.", ErrorType.Validation);
+
         var fromCurrency = await currencyRepository.GetAsync(from.CurrencyCode, ct);
         var toCurrency = from.CurrencyCode == to.CurrencyCode
             ? fromCurrency : await currencyRepository.GetAsync(to.CurrencyCode, ct);
@@ -359,6 +385,10 @@ public class AccountService(
         }, ct);
     }
 
+    private async Task<bool> HasInvalidFinancePrecisionAsync(Account? account, decimal amount, CancellationToken ct)
+        => account is not null && decimal.Round(amount, 2) != amount
+            && await teamRepository.GetFinanceAccountIdAsync(account.TeamId.Id, ct) == account.Id.Id;
+
     private Task<Result<AccountTransaction>> PersistTransactionAsync(AccountTransaction transaction, CancellationToken ct)
         => unitOfWork.ExecuteAsync(async token =>
         {
@@ -377,7 +407,7 @@ public class AccountService(
     public async Task<Result<AccountTransaction>> UpdateTransactionAsync(
         Guid userId, Guid transactionId,
         Guid? categoryId, string? title, decimal? amount, DateOnly? occurredOn,
-        CancellationToken ct = default)
+        CancellationToken ct = default, long? expectedVersion = null)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
 
@@ -406,6 +436,9 @@ public class AccountService(
         if (account is not null && await savingsGoalRepository.IsLinkedAccountAsync(account.Id.Id, ct))
             return Result<AccountTransaction>.Conflict("Manage this account through its savings goal.");
 
+        if (amount.HasValue && await HasInvalidFinancePrecisionAsync(account, amount.Value, ct))
+            return Result<AccountTransaction>.Fail("The finance account requires whole kopecks.", ErrorType.Validation);
+
         FinanceCategoryId? finCategoryId = null;
         if (categoryId.HasValue)
         {
@@ -417,6 +450,9 @@ public class AccountService(
 
         if (transaction.Kind is not (AccountTransactionKind.Expense or AccountTransactionKind.Income))
             return Result<AccountTransaction>.Conflict("This operation requires a dedicated modification workflow.");
+
+        if (expectedVersion.HasValue && (expectedVersion <= 0 || transaction.Version != expectedVersion))
+            return Result<AccountTransaction>.Conflict("The transaction has changed. Reload it before editing.");
 
         var oldAmount = transaction.Amount;
 
@@ -442,6 +478,8 @@ public class AccountService(
         return await unitOfWork.ExecuteAsync(async token =>
         {
             var updated = await accountTransactionRepository.UpdateAsync(transaction, token);
+            if (updated is null)
+                return Result<AccountTransaction>.Conflict("The transaction has changed or was deleted. Reload it before editing.");
 
             var delta = transaction.Amount - oldAmount;
             if (account is not null && delta != 0m)
@@ -455,7 +493,7 @@ public class AccountService(
         }, ct);
     }
 
-    public async Task<Result> DeleteTransactionAsync(Guid userId, Guid transactionId, CancellationToken ct = default)
+    public async Task<Result> DeleteTransactionAsync(Guid userId, Guid transactionId, CancellationToken ct = default, long? expectedVersion = null)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
 
@@ -487,9 +525,13 @@ public class AccountService(
         if (transaction.Kind is not (AccountTransactionKind.Expense or AccountTransactionKind.Income))
             return Result.Conflict("This operation requires a dedicated deletion workflow.");
 
+        if (expectedVersion.HasValue && (expectedVersion <= 0 || transaction.Version != expectedVersion))
+            return Result.Conflict("The transaction has changed. Reload it before deleting.");
+
         return await unitOfWork.ExecuteAsync(async token =>
         {
-            await accountTransactionRepository.DeleteAsync(transactionId, token);
+            if (!await accountTransactionRepository.DeleteAsync(transactionId, transaction.Version, token))
+                return Result.Conflict("The transaction has changed or was deleted. Reload it before deleting.");
 
             if (account is not null)
             {

@@ -11,6 +11,7 @@ public class ShoppingList
     public string Name { get; private set; }
     public bool IsFromBalance { get; private set; }
     public bool UsesAccountLedger { get; private set; }
+    /// <summary>Planned source for new purchases; existing payments retain their own source.</summary>
     public AccountId? AccountId { get; private set; }
     public bool Pinned { get; private set; }
     public DateTime CreatedAt { get; private set; }

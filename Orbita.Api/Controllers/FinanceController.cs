@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Orbita.Api.Filters;
 using Orbita.Api.Extensions;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Helpers;
@@ -143,6 +144,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
     }
 
     [HttpPost("transactions")]
+    [Idempotent("finance.transactions.create")]
     public async Task<IActionResult> CreateTransaction([FromBody] CreateTransactionRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))

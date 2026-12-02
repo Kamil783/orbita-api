@@ -10,6 +10,8 @@ namespace Orbita.Domain.Entities;
 public class AccountTransaction
 {
     public AccountTransactionId Id { get; private set; } = default!;
+    /// <summary>Monotonically increasing revision used for optimistic concurrency.</summary>
+    public long Version { get; private set; } = 1;
     public AccountId? AccountId { get; private set; }
     public UserId CreatorId { get; private set; } = default!;
     public TeamId TeamId { get; private set; } = default!;
@@ -111,8 +113,9 @@ public class AccountTransaction
         DateTime createdAt,
         DateTime updatedAt,
         string currencyCode, decimal? amountRub, decimal? rateToRub,
-        DateTime? rateAt, bool isRateApproximate, AccountTransactionKind kind, Guid? transferGroupId)
+        DateTime? rateAt, bool isRateApproximate, AccountTransactionKind kind, Guid? transferGroupId, long version = 1)
     {
+        if (version <= 0) throw new ArgumentOutOfRangeException(nameof(version));
         ValidateKind(kind, amount, accountId);
         if (kind == AccountTransactionKind.Transfer
             ? !transferGroupId.HasValue || transferGroupId == Guid.Empty || categoryId is not null
@@ -136,7 +139,8 @@ public class AccountTransaction
             AmountRub = amountRub,
             RateToRub = rateToRub,
             RateAt = rateAt,
-            IsRateApproximate = isRateApproximate
+            IsRateApproximate = isRateApproximate,
+            Version = version
         };
     }
 
@@ -189,8 +193,8 @@ public class AccountTransaction
     {
         if (string.IsNullOrWhiteSpace(title))
             throw new ArgumentException("Title is required.", nameof(title));
-        if (title.Trim().Length > 200)
-            throw new ArgumentException("Title is too long (max 200).", nameof(title));
+        if (title.Trim().Length > 500)
+            throw new ArgumentException("Title is too long (max 500).", nameof(title));
     }
 
     private static void ValidateAmount(decimal amount)
