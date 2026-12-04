@@ -21,7 +21,8 @@ public class AccountService(
     IUnitOfWork unitOfWork,
     IDefaultAccountProvider defaultAccounts,
     IFinanceAccountProvider financeAccounts,
-    IFinanceBalanceRepository financeBalances) : IAccountService
+    IFinanceBalanceRepository financeBalances,
+    INotificationDispatcher notifications) : IAccountService
 {
     public async Task<Result<List<Account>>> GetAsync(Guid userId, CancellationToken ct = default, bool includeArchived = false)
     {
@@ -409,6 +410,14 @@ public class AccountService(
                     transaction.AccountId.Id, transaction.Amount, token);
                 if (updatedAccount is null)
                     return Result<AccountTransaction>.Conflict("The account is missing or archived.");
+                if (updatedAccount.Scope == AccountScope.Shared
+                    && transaction.Kind is AccountTransactionKind.Expense or AccountTransactionKind.Income)
+                {
+                    await notifications.SendToTeamAsync(transaction.TeamId.Id, NotificationType.Finance,
+                        "Операция с общего счёта",
+                        $"{transaction.Title}: {transaction.Amount:0.########} {transaction.CurrencyCode}, счёт «{updatedAccount.Name}».",
+                        excludeUserId: transaction.CreatorId.Id, pushOverHub: true, ct: token);
+                }
             }
 
             return Result<AccountTransaction>.Ok(created);

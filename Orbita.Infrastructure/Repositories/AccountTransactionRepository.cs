@@ -95,6 +95,7 @@ public class AccountTransactionRepository(OrbitaDbContext db) : IAccountTransact
         if (filter.AccountId.HasValue) query = query.Where(x => x.AccountId == filter.AccountId.Value);
         if (filter.WithoutAccount) query = query.Where(x => x.AccountId == null);
         if (filter.CategoryId.HasValue) query = query.Where(x => x.CategoryId == filter.CategoryId.Value);
+        if (filter.WithoutCategory) query = query.Where(x => x.CategoryId == null);
         if (filter.CreatorId.HasValue) query = query.Where(x => x.CreatorId == filter.CreatorId.Value);
         if (filter.Kind.HasValue) query = query.Where(x => x.Kind == filter.Kind.Value);
         if (filter.Scope.HasValue) query = query.Where(x => x.Account != null && x.Account.Scope == filter.Scope.Value);

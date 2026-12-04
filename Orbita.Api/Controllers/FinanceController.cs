@@ -121,103 +121,6 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
             .ToActionResult(HttpContext);
     }
 
-    [HttpGet("transactions")]
-    public async Task<IActionResult> GetTransactions(CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        var res = await financeService.GetTransactionsAsync(userId, ct);
-
-        return res
-            .Map(txs => txs.Select(t => new TransactionResponse
-            {
-                Id = t.Id.Id.ToString(),
-                CreatorId = t.CreatorId.Id.ToString(),
-                CategoryId = t.CategoryId?.Id.ToString(),
-                Title = t.Title,
-                Date = t.CreatedAt.ToString("yyyy-MM-dd"),
-                Amount = t.Amount,
-                Timestamp = new DateTimeOffset(t.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
-                TransactionType = FinanceTransactionHelper.ResolveTransactionType(t, userId)
-            }).ToList())
-            .ToActionResult(HttpContext);
-    }
-
-    [HttpPost("transactions")]
-    [Idempotent("finance.transactions.create")]
-    public async Task<IActionResult> CreateTransaction([FromBody] CreateTransactionRequest request, CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        Guid? categoryId = null;
-        if (!string.IsNullOrEmpty(request.CategoryId))
-        {
-            if (!Guid.TryParse(request.CategoryId, out var parsedCategoryId))
-                return BadRequest("Invalid category id.");
-            categoryId = parsedCategoryId;
-        }
-
-        var res = await financeService.CreateTransactionAsync(userId, categoryId, request.Title, request.Amount, request.FromBalance, request.Date, ct);
-
-        return res
-            .Map(t => new TransactionResponse
-            {
-                Id = t.Id.Id.ToString(),
-                CreatorId = t.CreatorId.Id.ToString(),
-                CategoryId = t.CategoryId?.Id.ToString(),
-                Title = t.Title,
-                Date = t.CreatedAt.ToString("yyyy-MM-dd"),
-                Amount = t.Amount,
-                Timestamp = new DateTimeOffset(t.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
-                TransactionType = FinanceTransactionHelper.ResolveTransactionType(t, userId)
-            })
-            .ToActionResult(HttpContext);
-    }
-
-    [HttpPatch("transactions/{id}")]
-    public async Task<IActionResult> UpdateTransaction([FromRoute] Guid id, [FromBody] UpdateTransactionRequest request, CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        Guid? categoryId = null;
-        if (request.CategoryId is not null)
-        {
-            if (!Guid.TryParse(request.CategoryId, out var parsedCategoryId))
-                return BadRequest("Invalid category id.");
-            categoryId = parsedCategoryId;
-        }
-
-        var res = await financeService.UpdateTransactionAsync(userId, id, categoryId, request.Title, request.Amount, request.FromBalance, request.Date, ct, updateCategory: request.HasCategoryId);
-
-        return res
-            .Map(t => new TransactionResponse
-            {
-                Id = t.Id.Id.ToString(),
-                CreatorId = t.CreatorId.Id.ToString(),
-                CategoryId = t.CategoryId?.Id.ToString(),
-                Title = t.Title,
-                Date = t.CreatedAt.ToString("yyyy-MM-dd"),
-                Amount = t.Amount,
-                Timestamp = new DateTimeOffset(t.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
-                TransactionType = FinanceTransactionHelper.ResolveTransactionType(t, userId)
-            })
-            .ToActionResult(HttpContext);
-    }
-
-    [HttpDelete("transactions/{id}")]
-    public async Task<IActionResult> DeleteTransaction([FromRoute] Guid id, CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        var res = await financeService.DeleteTransactionAsync(userId, id, ct);
-
-        return res.ToActionResult(HttpContext);
-    }
-
     [HttpGet("savings-goals")]
     public async Task<IActionResult> GetSavingsGoals(CancellationToken ct)
     {
@@ -550,23 +453,6 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
         var res = await financeService.ReorderShoppingListItemsAsync(userId, listId, request.ItemIds, ct);
 
         return res.ToActionResult(HttpContext);
-    }
-
-    [HttpGet("chart-data")]
-    public async Task<IActionResult> GetChartData([FromQuery] string period, CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        var res = await financeService.GetChartDataAsync(userId, period, ct);
-
-        return res
-            .Map(data => data.Select(d => new ChartDataPointResponse
-            {
-                Label = d.Label,
-                Value = d.Value
-            }).ToList())
-            .ToActionResult(HttpContext);
     }
 
     [HttpGet("recurring-payments")]

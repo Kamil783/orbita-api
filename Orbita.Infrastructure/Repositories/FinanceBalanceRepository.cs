@@ -48,7 +48,7 @@ public class FinanceBalanceRepository(OrbitaDbContext db, IFinanceAccountProvide
         return affected > 0;
     }
     private static FinanceBalance Map(BalanceRow row) => FinanceBalance.Restore(new(row.TeamId),
-        LegacyFinanceProjection.ToKopecks(row.Balance), row.Previous, row.ClosedAt, row.UpdatedAt);
+        BudgetMoney.ToKopecks(row.Balance), row.Previous, row.ClosedAt, row.UpdatedAt);
     private sealed class BalanceRow
     {
         public Guid TeamId { get; set; }

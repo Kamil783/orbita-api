@@ -20,7 +20,6 @@ public class OrbitaDbContext(DbContextOptions<OrbitaDbContext> options) : Identi
     public DbSet<FinanceBalanceEntity> FinanceBalances => Set<FinanceBalanceEntity>();
     public DbSet<FinanceAccountSourceEntity> FinanceAccountSources => Set<FinanceAccountSourceEntity>();
     public DbSet<FinanceCategoryEntity> FinanceCategories => Set<FinanceCategoryEntity>();
-    public DbSet<FinanceTransactionEntity> FinanceTransactions => Set<FinanceTransactionEntity>();
     public DbSet<SavingsGoalEntity> SavingsGoals => Set<SavingsGoalEntity>();
     public DbSet<SpendingLimitEntity> SpendingLimits => Set<SpendingLimitEntity>();
     public DbSet<RecurringPaymentEntity> RecurringPayments => Set<RecurringPaymentEntity>();

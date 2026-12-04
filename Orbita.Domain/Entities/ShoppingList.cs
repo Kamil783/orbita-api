@@ -63,7 +63,7 @@ public class ShoppingList
                 throw new InvalidOperationException("The payment source cannot be changed.");
             return;
         }
-        if (Items.Any(i => i.FinanceTransactionId is not null || i.AccountTransactionId is not null))
+        if (Items.Any(i => i.AccountTransactionId is not null))
             throw new InvalidOperationException("Existing payment links must be migrated together with the list.");
         UsesAccountLedger = true;
         AccountId = account?.Id;
@@ -83,8 +83,7 @@ public class ShoppingList
         if (!usesAccountLedger && accountId is not null
             || usesAccountLedger && isFromBalance != (accountId is not null))
             throw new ArgumentException("The shopping list source does not match its ledger.");
-        if (usesAccountLedger ? items.Any(i => i.FinanceTransactionId is not null)
-            : items.Any(i => i.AccountTransactionId is not null))
+        if (!usesAccountLedger && items.Any(i => i.AccountTransactionId is not null))
             throw new ArgumentException("Item payment links must use the shopping list's ledger.");
         return new ShoppingList
         {

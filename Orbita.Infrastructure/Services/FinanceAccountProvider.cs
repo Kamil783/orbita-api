@@ -31,8 +31,7 @@ public sealed class FinanceAccountProvider(OrbitaDbContext db, IDefaultAccountPr
         {
             var metadata = await db.FinanceBalances.AsNoTracking().FirstOrDefaultAsync(x => x.TeamId == teamId, ct);
             if (metadata?.CurrentAccountId is null && (
-                await db.FinanceTransactions.AnyAsync(x => x.TeamId == teamId, ct)
-                || metadata is not null && (metadata.Balance != 0 || metadata.PreviousMonthBalance != 0)))
+                metadata is not null && (metadata.Balance != 0 || metadata.PreviousMonthBalance != 0)))
                 throw new InvalidOperationException("Existing finance data must be migrated first.");
             var members = await db.Users.Where(x => x.TeamId == teamId).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(ct);
             if (members.Count == 0) throw new InvalidOperationException("The team has no member to create its finance account.");

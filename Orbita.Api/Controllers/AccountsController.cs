@@ -199,7 +199,7 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
             scope = value;
         }
         return Result<TransactionFilter>.Ok(new(request.From, request.To, request.AccountId, request.CategoryId,
-            request.WithoutAccount, request.CreatorId, kind, scope));
+            request.WithoutAccount, request.CreatorId, kind, scope, request.WithoutCategory));
     }
 
     [HttpPost("transactions")]

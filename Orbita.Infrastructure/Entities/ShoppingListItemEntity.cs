@@ -4,7 +4,6 @@ public class ShoppingListItemEntity
 {
     public Guid Id { get; set; }
     public Guid ListId { get; set; }
-    public Guid? FinanceTransactionId { get; set; }
     public Guid? AccountTransactionId { get; set; }
     public AccountTransactionEntity? AccountTransaction { get; set; }
     public string Name { get; set; } = default!;
@@ -13,5 +12,4 @@ public class ShoppingListItemEntity
     public int Order { get; set; }
 
     public ShoppingListEntity List { get; set; } = default!;
-    public FinanceTransactionEntity? FinanceTransaction { get; set; } = default!;
 }

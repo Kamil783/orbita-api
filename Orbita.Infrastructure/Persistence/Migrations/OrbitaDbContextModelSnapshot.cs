@@ -661,45 +661,6 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.ToTable("FinanceCategories");
                 });
 
-            modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceTransactionEntity", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid");
-
-                    b.Property<long>("Amount")
-                        .HasColumnType("bigint");
-
-                    b.Property<Guid?>("CategoryId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<Guid>("CreatorId")
-                        .HasColumnType("uuid");
-
-                    b.Property<bool>("IsFromBalance")
-                        .HasColumnType("boolean");
-
-                    b.Property<Guid>("TeamId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("CategoryId");
-
-                    b.HasIndex("TeamId");
-
-                    b.HasIndex("TeamId", "CreatedAt");
-
-                    b.ToTable("FinanceTransactions");
-                });
-
             modelBuilder.Entity("Orbita.Infrastructure.Entities.IdempotentRequestEntity", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -1130,9 +1091,6 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Bought")
                         .HasColumnType("boolean");
 
-                    b.Property<Guid?>("FinanceTransactionId")
-                        .HasColumnType("uuid");
-
                     b.Property<Guid>("ListId")
                         .HasColumnType("uuid");
 
@@ -1152,15 +1110,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.HasIndex("AccountTransactionId")
                         .IsUnique();
 
-                    b.HasIndex("FinanceTransactionId")
-                        .IsUnique();
-
                     b.HasIndex("ListId", "Order");
 
-                    b.ToTable("ShoppingListItems", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_ShoppingListItems_SingleLedger", "\"FinanceTransactionId\" IS NULL OR \"AccountTransactionId\" IS NULL");
-                        });
+                    b.ToTable("ShoppingListItems");
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.SpendingLimitEntity", b =>
@@ -1564,16 +1516,6 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
-            modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceTransactionEntity", b =>
-                {
-                    b.HasOne("Orbita.Infrastructure.Entities.FinanceCategoryEntity", "Category")
-                        .WithMany()
-                        .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.Navigation("Category");
-                });
-
             modelBuilder.Entity("Orbita.Infrastructure.Entities.IdempotentRequestEntity", b =>
                 {
                     b.HasOne("Orbita.Infrastructure.Entities.UserEntity", null)
@@ -1678,11 +1620,6 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .HasForeignKey("Orbita.Infrastructure.Entities.ShoppingListItemEntity", "AccountTransactionId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("Orbita.Infrastructure.Entities.FinanceTransactionEntity", "FinanceTransaction")
-                        .WithOne()
-                        .HasForeignKey("Orbita.Infrastructure.Entities.ShoppingListItemEntity", "FinanceTransactionId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
                     b.HasOne("Orbita.Infrastructure.Entities.ShoppingListEntity", "List")
                         .WithMany("Items")
                         .HasForeignKey("ListId")
@@ -1690,8 +1627,6 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("AccountTransaction");
-
-                    b.Navigation("FinanceTransaction");
 
                     b.Navigation("List");
                 });

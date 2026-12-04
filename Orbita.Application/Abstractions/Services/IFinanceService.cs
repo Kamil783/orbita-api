@@ -14,10 +14,6 @@ public interface IFinanceService
     Task<Result<FinanceCategory>> CreateCategoryAsync(Guid userId, string name, string icon, string bg, string color, long? weeklyLimit, long? monthlyLimit, CancellationToken ct = default);
     Task<Result<FinanceCategory>> UpdateCategoryAsync(Guid userId, Guid categoryId, string? name, string? icon, string? bg, string? color, long? weeklyLimit, long? monthlyLimit, CancellationToken ct = default);
 
-    Task<Result<List<FinanceTransaction>>> GetTransactionsAsync(Guid userId, CancellationToken ct = default);
-    Task<Result<FinanceTransaction>> CreateTransactionAsync(Guid userId, Guid? categoryId, string title, long amount, bool fromBalance, DateTime? createdAt, CancellationToken ct = default);
-    Task<Result<FinanceTransaction>> UpdateTransactionAsync(Guid userId, Guid transactionId, Guid? categoryId, string? title, long? amount, bool? fromBalance, DateTime? createdAt, CancellationToken ct = default, bool updateCategory = true);
-    Task<Result> DeleteTransactionAsync(Guid userId, Guid transactionId, CancellationToken ct = default);
 
     Task<Result<List<SavingsGoal>>> GetSavingsGoalsAsync(Guid userId, CancellationToken ct = default);
     Task<Result<SavingsGoal>> CreateSavingsGoalAsync(Guid userId, string name, long target, CancellationToken ct = default);
@@ -29,7 +25,6 @@ public interface IFinanceService
     Task<Result<SpendingLimit>> GetSpendingLimitsAsync(Guid userId, CancellationToken ct = default);
     Task<Result<SpendingLimit>> UpdateSpendingLimitsAsync(Guid userId, long monthlyLimit, long weeklyLimit, CancellationToken ct = default);
 
-    Task<Result<List<(string Label, decimal Value)>>> GetChartDataAsync(Guid userId, string period, CancellationToken ct = default);
 
     Task<Result<List<ShoppingList>>> GetShoppingListsAsync(Guid userId, CancellationToken ct = default);
     Task<Result<ShoppingList>> CreateShoppingListAsync(Guid userId, string name, bool fromBalance, CancellationToken ct = default);

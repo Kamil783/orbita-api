@@ -96,7 +96,6 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IWeekRepository, WeekRepository>();
         services.AddScoped<IFinanceBalanceRepository, FinanceBalanceRepository>();
         services.AddScoped<IFinanceCategoryRepository, FinanceCategoryRepository>();
-        services.AddScoped<IFinanceTransactionRepository, FinanceTransactionRepository>();
         services.AddScoped<ISavingsGoalRepository, SavingsGoalRepository>();
         services.AddScoped<ISpendingLimitRepository, SpendingLimitRepository>();
         services.AddScoped<ITeamCapacityRepository, TeamCapacityRepository>();

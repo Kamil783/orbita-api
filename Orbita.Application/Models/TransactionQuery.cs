@@ -6,11 +6,12 @@ namespace Orbita.Application.Models;
 public sealed record TransactionFilter(
     DateOnly? From = null, DateOnly? To = null, Guid? AccountId = null,
     Guid? CategoryId = null, bool WithoutAccount = false, Guid? CreatorId = null,
-    AccountTransactionKind? Kind = null, AccountScope? Scope = null)
+    AccountTransactionKind? Kind = null, AccountScope? Scope = null, bool WithoutCategory = false)
 {
     public string? Validate() => From > To ? "from must not be later than to."
         : AccountId.HasValue && WithoutAccount ? "accountId and withoutAccount cannot be used together."
         : Scope.HasValue && WithoutAccount ? "scope and withoutAccount cannot be used together."
+        : CategoryId.HasValue && WithoutCategory ? "categoryId and withoutCategory cannot be used together."
         : Kind.HasValue && !Enum.IsDefined(Kind.Value) ? "Unknown transaction kind."
         : Scope.HasValue && !Enum.IsDefined(Scope.Value) ? "Unknown account scope."
         : null;

@@ -7,14 +7,12 @@ using Orbita.Application.Models;
 using Orbita.Domain.Entities;
 using Orbita.Domain.Enums;
 using Orbita.Domain.ValueObjects;
-using System.Globalization;
 
 namespace Orbita.Application.Services;
 
 public class FinanceService(
     IFinanceBalanceRepository balanceRepository,
     IFinanceCategoryRepository categoryRepository,
-    IFinanceTransactionRepository transactionRepository,
     ISavingsGoalRepository savingsGoalRepository,
     ISavingsGoalFundsService savingsGoalFundsService,
     ISpendingLimitRepository spendingLimitRepository,
@@ -27,7 +25,6 @@ public class FinanceService(
     IPlannedPurchaseRepository plannedPurchaseRepository,
     ITeamRepository teamRepository,
     ITeamProvider teamProvider,
-    INotificationDispatcher notificationDispatcher,
     IUnitOfWork unitOfWork) : IFinanceService
 {
     public async Task<Result<FinanceBalance>> GetBalanceAsync(Guid userId, CancellationToken ct = default)
@@ -123,74 +120,6 @@ public class FinanceService(
 
         await unitOfWork.SaveChangesAsync(ct);
         return Result<FinanceCategory>.Ok(updated);
-    }
-
-    public async Task<Result<List<FinanceTransaction>>> GetTransactionsAsync(Guid userId, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var transactions = await transactionRepository.GetForUserAsync(teamId, userId, ct);
-        return Result<List<FinanceTransaction>>.Ok(transactions);
-    }
-
-    public async Task<Result<FinanceTransaction>> CreateTransactionAsync(
-        Guid userId, Guid? categoryId, string title, long amount, bool fromBalance, DateTime? createdAt, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var account = await financeAccounts.EnsureAsync(teamId, ct);
-        return await unitOfWork.ExecuteAsync(async token =>
-        {
-            var result = await accountService.CreateTransactionAsync(userId, fromBalance ? account.Id.Id : null,
-                categoryId, title, amount / 100m,
-                createdAt.HasValue ? DateOnly.FromDateTime(createdAt.Value) : null, "RUB", token);
-            if (!result.IsSuccess)
-                return Result<FinanceTransaction>.Fail(result.Error!.Message, result.Error.Type);
-            if (fromBalance)
-            {
-                var category = categoryId.HasValue ? await categoryRepository.GetAsync(categoryId.Value, token) : null;
-                var direction = amount < 0 ? "Списание" : "Поступление";
-                var sign = amount < 0 ? "−" : "+";
-                var rubles = Math.Abs(amount / 100m);
-                var message = category is null
-                    ? $"{direction}: «{title}», {sign}{rubles:0.00} ₽."
-                    : $"{direction}: «{title}», {sign}{rubles:0.00} ₽, категория: {category.Name}.";
-                await notificationDispatcher.SendToTeamAsync(teamId, NotificationType.Finance,
-                    "Операция с общего баланса", message, userId, true, token);
-            }
-            return result.Map(LegacyFinanceProjection.ToLegacy);
-        }, ct);
-    }
-
-    public async Task<Result<FinanceTransaction>> UpdateTransactionAsync(
-        Guid userId, Guid transactionId, Guid? categoryId, string? title, long? amount,
-        bool? fromBalance, DateTime? createdAt, CancellationToken ct = default, bool updateCategory = true)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var existing = await transactionRepository.GetAsync(transactionId, ct);
-        if (existing is null) return Result<FinanceTransaction>.NotFound("Transaction not found.");
-        if (existing.TeamId.Id != teamId) return Result<FinanceTransaction>.Forbidden("Access denied.");
-        return await unitOfWork.ExecuteAsync(async token =>
-        {
-            TransactionSourceChange? sourceChange = null;
-            if (fromBalance.HasValue && fromBalance.Value != existing.IsFromBalance)
-            {
-                var target = fromBalance.Value ? await financeAccounts.EnsureAsync(teamId, token) : null;
-                sourceChange = new TransactionSourceChange(target?.Id.Id);
-            }
-            var result = await accountService.UpdateTransactionAsync(userId, transactionId, categoryId, title,
-                amount.HasValue ? amount.Value / 100m : null,
-                createdAt.HasValue ? DateOnly.FromDateTime(createdAt.Value) : null, token,
-                sourceChange: sourceChange, updateCategory: updateCategory);
-            return result.Map(LegacyFinanceProjection.ToLegacy);
-        }, ct);
-    }
-
-    public async Task<Result> DeleteTransactionAsync(Guid userId, Guid transactionId, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var existing = await transactionRepository.GetAsync(transactionId, ct);
-        if (existing is null) return Result.NotFound("Transaction not found.");
-        if (existing.TeamId.Id != teamId) return Result.Forbidden("Access denied.");
-        return await accountService.DeleteTransactionAsync(userId, transactionId, ct);
     }
 
     public async Task<Result<List<SavingsGoal>>> GetSavingsGoalsAsync(Guid userId, CancellationToken ct = default)
@@ -333,29 +262,6 @@ public class FinanceService(
 
         await unitOfWork.SaveChangesAsync(ct);
         return Result<SpendingLimit>.Ok(updated);
-    }
-
-    public async Task<Result<List<(string Label, decimal Value)>>> GetChartDataAsync(
-        Guid userId, string period, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var now = DateTime.UtcNow;
-        var culture = new CultureInfo("ru-RU");
-
-        return period switch
-        {
-            "weekly" => Result<List<(string Label, decimal Value)>>.Ok(
-                await GetWeeklyChartDataAsync(teamId, now, ct)),
-
-            "monthly" => Result<List<(string Label, decimal Value)>>.Ok(
-                await GetMonthlyChartDataAsync(teamId, now, culture, ct)),
-
-            "yearly" => Result<List<(string Label, decimal Value)>>.Ok(
-                await GetYearlyChartDataAsync(teamId, now, culture, ct)),
-
-            _ => Result<List<(string Label, decimal Value)>>.Fail(
-                "Invalid period. Use 'weekly', 'monthly' or 'yearly'.")
-        };
     }
 
     public async Task<Result<List<ShoppingList>>> GetShoppingListsAsync(Guid userId, CancellationToken ct = default)
@@ -528,7 +434,7 @@ public class FinanceService(
     }
 
     /// <summary>
-    /// Держит связанную finance-операцию в согласии с купленной позицией. Баланс правится
+    /// Держит связанную операцию счёта в согласии с купленной позицией. Баланс правится
     /// только через операцию (её дельту), иначе сумма операции и баланс расходятся.
     /// </summary>
     private Task<Result> SyncBoughtItemTransactionAsync(Guid userId, ShoppingListItem item, ShoppingList list, CancellationToken ct)
@@ -598,96 +504,6 @@ public class FinanceService(
             var updated = await shoppingListRepository.UpdateItemAsync(item, token);
             return Result<ShoppingListItem>.Ok(updated);
         }, ct);
-    }
-
-    private async Task<List<(string Label, decimal Value)>> GetWeeklyChartDataAsync(Guid teamId, DateTime now, CancellationToken ct)
-    {
-        var result = new List<(string Label, decimal Value)>();
-
-        var today = now.Date;
-        var dayOfWeek = today.DayOfWeek == DayOfWeek.Sunday ? 6 : (int)today.DayOfWeek - 1;
-        var startOfWeek = today.AddDays(-dayOfWeek);
-
-        string[] dayLabels = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-
-        var from = DateTime.SpecifyKind(startOfWeek, DateTimeKind.Utc);
-        var to = from.AddDays(7);
-
-        var transactions = await transactionRepository.GetByTeamInPeriodAsync(teamId, from, to, ct);
-
-        for (var i = 0; i < 7; i++)
-        {
-            var dayStart = from.AddDays(i);
-            var dayEnd = dayStart.AddDays(1);
-
-            result.Add((dayLabels[i], CalculateExpenses(transactions, dayStart, dayEnd)));
-        }
-
-        return result;
-    }
-
-    private async Task<List<(string Label, decimal Value)>> GetMonthlyChartDataAsync(
-        Guid teamId,
-        DateTime now,
-        CultureInfo culture,
-        CancellationToken ct)
-    {
-        var result = new List<(string Label, decimal Value)>();
-
-        var startOfMonth = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var endOfMonth = startOfMonth.AddMonths(1);
-        var daysInMonth = DateTime.DaysInMonth(now.Year, now.Month);
-
-        var transactions = await transactionRepository.GetByTeamInPeriodAsync(teamId, startOfMonth, endOfMonth, ct);
-
-        var weekStart = startOfMonth;
-        while (weekStart < endOfMonth)
-        {
-            var weekEnd = weekStart.AddDays(7);
-            if (weekEnd > endOfMonth)
-                weekEnd = endOfMonth;
-
-            var label = $"{weekStart.Day}–{Math.Min(weekEnd.AddDays(-1).Day, daysInMonth)} {weekStart.ToString("MMM", culture)}";
-            result.Add((label, CalculateExpenses(transactions, weekStart, weekEnd)));
-
-            weekStart = weekEnd;
-        }
-
-        return result;
-    }
-
-    private async Task<List<(string Label, decimal Value)>> GetYearlyChartDataAsync(
-        Guid teamId,
-        DateTime now,
-        CultureInfo culture,
-        CancellationToken ct)
-    {
-        var result = new List<(string Label, decimal Value)>();
-
-        var startOfYear = new DateTime(now.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var endOfYear = startOfYear.AddYears(1);
-
-        var transactions = await transactionRepository.GetByTeamInPeriodAsync(teamId, startOfYear, endOfYear, ct);
-
-        for (var month = 1; month <= 12; month++)
-        {
-            var monthStart = new DateTime(now.Year, month, 1, 0, 0, 0, DateTimeKind.Utc);
-            var monthEnd = monthStart.AddMonths(1);
-
-            var label = culture.DateTimeFormat.GetAbbreviatedMonthName(month);
-            result.Add((label, CalculateExpenses(transactions, monthStart, monthEnd)));
-        }
-
-        return result;
-    }
-
-    private static decimal CalculateExpenses(IEnumerable<FinanceTransaction> transactions, DateTime from, DateTime to)
-    {
-        var expenses = transactions
-            .Where(t => t.CreatedAt >= from && t.CreatedAt < to && t.Amount < 0)
-            .Sum(t => Math.Abs(t.Amount));
-
-        return Math.Round((decimal)expenses / 100, 2);
     }
 
     public async Task<Result<List<RecurringPayment>>> GetRecurringPaymentsAsync(Guid userId, CancellationToken ct = default)
