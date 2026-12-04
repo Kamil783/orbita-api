@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Orbita.Application.Abstractions;
+using Orbita.Application.Models.Results;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Contracts.ApiDto.Notifications;
@@ -9,7 +11,7 @@ using Orbita.Infrastructure.Notifications;
 namespace Orbita.Api.Controllers;
 
 [Route("api/[controller]")]
-public class NotificationsController(IAppNotificationRepository repository, INotificationDispatcher dispatcher) : AuthorizedControllerBase
+public class NotificationsController(IAppNotificationRepository repository, INotificationDispatcher dispatcher, IUnitOfWork unitOfWork) : AuthorizedControllerBase
 {
     private const int DefaultLimit = 100;
 
@@ -30,15 +32,19 @@ public class NotificationsController(IAppNotificationRepository repository, INot
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        var dto = await dispatcher.SendAsync(
-            userId,
-            NotificationType.Alert,
-            "Тестовое уведомление",
-            "Это проверочное уведомление, отправленное вручную из профиля.",
-            pushOverHub: false,
-            ct);
+        var result = await unitOfWork.ExecuteAsync(async token =>
+        {
+            var dto = await dispatcher.SendAsync(
+                userId,
+                NotificationType.Alert,
+                "Тестовое уведомление",
+                "Это проверочное уведомление, отправленное вручную из профиля.",
+                pushOverHub: false,
+                token);
+            return Result<AppNotificationResponse>.Ok(dto);
+        }, ct);
 
-        return Ok(dto);
+        return Ok(result.Value);
     }
 
     [HttpPatch("{id:guid}/read")]

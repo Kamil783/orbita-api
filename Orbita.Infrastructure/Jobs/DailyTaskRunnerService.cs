@@ -18,7 +18,7 @@ public class DailyTaskRunnerService(IServiceScopeFactory scopeFactory, ILogger<D
             try
             {
                 int jobCount;
-                using (var discoveryScope = scopeFactory.CreateScope())
+                await using (var discoveryScope = scopeFactory.CreateAsyncScope())
                     jobCount = discoveryScope.ServiceProvider.GetServices<IDailyJob>().Count();
 
                 // Отдельный scope на каждую джобу: иначе они делят DbContext и UnitOfWork,
@@ -26,7 +26,7 @@ public class DailyTaskRunnerService(IServiceScopeFactory scopeFactory, ILogger<D
                 // Порядок GetServices повторяет порядок регистрации, поэтому индекс стабилен.
                 for (var i = 0; i < jobCount; i++)
                 {
-                    using var jobScope = scopeFactory.CreateScope();
+                    await using var jobScope = scopeFactory.CreateAsyncScope();
                     var job = jobScope.ServiceProvider.GetServices<IDailyJob>().ElementAt(i);
 
                     try

@@ -133,6 +133,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
             .Map(txs => txs.Select(t => new TransactionResponse
             {
                 Id = t.Id.Id.ToString(),
+                CreatorId = t.CreatorId.Id.ToString(),
                 CategoryId = t.CategoryId?.Id.ToString(),
                 Title = t.Title,
                 Date = t.CreatedAt.ToString("yyyy-MM-dd"),
@@ -164,6 +165,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
             .Map(t => new TransactionResponse
             {
                 Id = t.Id.Id.ToString(),
+                CreatorId = t.CreatorId.Id.ToString(),
                 CategoryId = t.CategoryId?.Id.ToString(),
                 Title = t.Title,
                 Date = t.CreatedAt.ToString("yyyy-MM-dd"),
@@ -194,6 +196,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
             .Map(t => new TransactionResponse
             {
                 Id = t.Id.Id.ToString(),
+                CreatorId = t.CreatorId.Id.ToString(),
                 CategoryId = t.CategoryId?.Id.ToString(),
                 Title = t.Title,
                 Date = t.CreatedAt.ToString("yyyy-MM-dd"),

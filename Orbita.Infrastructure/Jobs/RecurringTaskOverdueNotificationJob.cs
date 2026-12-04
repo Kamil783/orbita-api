@@ -9,7 +9,7 @@ using Orbita.Domain.Enums;
 namespace Orbita.Infrastructure.Jobs;
 
 /// <summary>
-/// Ежечасно проверяет просроченные повторяющиеся задачи и уведомляет создателя раз в сутки.
+/// Ежечасно проверяет сроки обязательных дел и уведомляет всю команду раз в UTC-сутки.
 /// Ежемесячный сброс очищает отметку об уведомлении и статус выполнения.
 /// </summary>
 public class RecurringTaskOverdueNotificationJob(
@@ -23,26 +23,33 @@ public class RecurringTaskOverdueNotificationJob(
     public async Task ExecuteAsync(CancellationToken ct)
     {
         var now = DateTime.UtcNow;
-        var tasks = await recurringTaskRepository.GetOverdueNotNotifiedTodayAsync(now, ct);
+        var tasks = await recurringTaskRepository.GetDueNotNotifiedTodayAsync(now, ct);
 
-        foreach (var task in tasks)
+        foreach (var candidate in tasks)
         {
             try
             {
                 await unitOfWork.ExecuteAsync(async token =>
                 {
-                    var dueDay = task.EffectiveDueDay(now);
-                    var message = task.Description is null
-                        ? $"Ежемесячная задача «{task.Title}» просрочена (срок — {dueDay} число месяца, сегодня {now.Day})."
-                        : $"Ежемесячная задача «{task.Title}» просрочена (срок — {dueDay} число месяца, сегодня {now.Day}). {task.Description}";
+                    var task = await recurringTaskRepository.GetForUpdateAsync(candidate.Id.Id, token);
+                    if (task is null || !task.IsDueForReminderOn(now) || task.WasNotifiedOn(now))
+                        return Result.Ok();
 
-                    await notificationDispatcher.SendAsync(
-                        task.CreatorId.Id,
+                    var dueDay = task.EffectiveDueDay(now);
+                    var overdue = task.IsOverdueOn(now);
+                    var message = overdue
+                        ? $"Обязательное дело «{task.Title}» просрочено (срок — {dueDay} число месяца, сегодня {now.Day})."
+                        : $"Сегодня срок обязательного дела «{task.Title}» ({dueDay} число месяца).";
+                    if (task.Description is not null)
+                        message += $" {task.Description}";
+
+                    await notificationDispatcher.SendToTeamAsync(
+                        task.TeamId.Id,
                         NotificationType.Alert,
-                        title: "Ежемесячная задача просрочена",
+                        title: overdue ? "Обязательное дело просрочено" : "Срок обязательного дела сегодня",
                         message: message,
                         pushOverHub: true,
-                        token);
+                        ct: token);
 
                     task.MarkOverdueNotified(now);
                     await recurringTaskRepository.UpdateAsync(task, token);
@@ -55,7 +62,7 @@ public class RecurringTaskOverdueNotificationJob(
                 logger.LogError(
                     ex,
                     "Recurring task overdue notification failed for task {TaskId}; continuing.",
-                    task.Id.Id);
+                    candidate.Id.Id);
             }
         }
     }

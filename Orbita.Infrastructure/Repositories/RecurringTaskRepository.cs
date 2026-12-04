@@ -25,6 +25,18 @@ public class RecurringTaskRepository(OrbitaDbContext db) : IRecurringTaskReposit
         return entity?.ToDomain();
     }
 
+    public async Task<RecurringTask?> GetForUpdateAsync(Guid id, CancellationToken ct = default)
+    {
+        if (db.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("A transaction is required to lock a recurring task.");
+
+        // Кандидаты читаются без tracking; здесь получаем свежее состояние под блокировкой.
+        var entity = await db.RecurringTasks
+            .FromSqlInterpolated($"""SELECT * FROM "RecurringTasks" WHERE "Id" = {id} FOR UPDATE""")
+            .SingleOrDefaultAsync(ct);
+        return entity?.ToDomain();
+    }
+
     public async Task<RecurringTask> CreateAsync(RecurringTask task, CancellationToken ct = default)
     {
         var entity = task.ToEntity();
@@ -62,7 +74,7 @@ public class RecurringTaskRepository(OrbitaDbContext db) : IRecurringTaskReposit
     {
         return await db.RecurringTasks
             .Where(x => x.IsCompleted &&
-                        (x.LastResetAt == null || x.LastResetAt < cycleStart))
+                        (x.LastResetAt ?? x.UpdatedAt) < cycleStart)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.IsCompleted, false)
                 .SetProperty(x => x.LastResetAt, utcNow)
@@ -71,20 +83,20 @@ public class RecurringTaskRepository(OrbitaDbContext db) : IRecurringTaskReposit
                 ct);
     }
 
-    public async Task<List<RecurringTask>> GetOverdueNotNotifiedTodayAsync(DateTime utcNow, CancellationToken ct = default)
+    public async Task<List<RecurringTask>> GetDueNotNotifiedTodayAsync(DateTime utcNow, CancellationToken ct = default)
     {
         var startOfToday = new DateTime(utcNow.Year, utcNow.Month, utcNow.Day, 0, 0, 0, DateTimeKind.Utc);
 
-        // SQL-фильтр: только активные кандидаты (не выполнено + ещё не уведомляли сегодня).
-        // Точную проверку «overdue с учётом клампа DayOfMonth до days-in-month» дополним в C#.
+        // Снимок кандидатов не должен перекрывать свежее чтение под блокировкой перед отправкой.
         var candidates = await db.RecurringTasks
+            .AsNoTracking()
             .Where(x => !x.IsCompleted &&
                         (x.LastOverdueNotifiedAt == null || x.LastOverdueNotifiedAt < startOfToday))
             .ToListAsync(ct);
 
         return candidates
             .Select(x => x.ToDomain())
-            .Where(x => x.IsOverdueOn(utcNow))
+            .Where(x => x.IsDueForReminderOn(utcNow))
             .ToList();
     }
 }
