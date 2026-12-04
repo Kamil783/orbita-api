@@ -1051,9 +1051,6 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CreatorId")
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("IsFromBalance")
-                        .HasColumnType("boolean");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1065,19 +1062,13 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("TeamId")
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("UsesAccountLedger")
-                        .HasColumnType("boolean");
-
                     b.HasKey("Id");
 
                     b.HasIndex("TeamId");
 
                     b.HasIndex("AccountId", "TeamId");
 
-                    b.ToTable("ShoppingLists", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_ShoppingLists_AccountLedger_Source", "(NOT \"UsesAccountLedger\" AND \"AccountId\" IS NULL) OR (\"UsesAccountLedger\" AND \"IsFromBalance\" = (\"AccountId\" IS NOT NULL))");
-                        });
+                    b.ToTable("ShoppingLists");
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.ShoppingListItemEntity", b =>

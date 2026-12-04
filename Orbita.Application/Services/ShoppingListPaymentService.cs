@@ -13,8 +13,8 @@ public sealed class ShoppingListPaymentService(
 {
     public async Task<Result> SyncAsync(Guid userId, ShoppingList list, ShoppingListItem item, CancellationToken ct = default)
     {
-        if (!list.UsesAccountLedger || item.ListId != list.Id)
-            return Result.Conflict("The shopping list and its payment links must be migrated together.");
+        if (item.ListId != list.Id)
+            return Result.Conflict("The item does not belong to this shopping list.");
         if (item.Price is null or <= 0)
             return await CancelAsync(userId, list, item, ct);
 
@@ -40,8 +40,8 @@ public sealed class ShoppingListPaymentService(
 
     public async Task<Result> CancelAsync(Guid userId, ShoppingList list, ShoppingListItem item, CancellationToken ct = default)
     {
-        if (!list.UsesAccountLedger || item.ListId != list.Id)
-            return Result.Conflict("The shopping list and its payment links must be migrated together.");
+        if (item.ListId != list.Id)
+            return Result.Conflict("The item does not belong to this shopping list.");
         if (item.AccountTransactionId is null) return Result.Ok();
         var transaction = await transactions.GetAsync(item.AccountTransactionId.Id, ct);
         if (transaction is not null)

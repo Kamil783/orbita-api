@@ -279,9 +279,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
             {
                 Id = l.Id.Id.ToString(),
                 Name = l.Name,
-                ListType = ShoppingListHelper.ResolveListType(l, userId),
+                CreatorId = l.CreatorId.Id.ToString(),
                 AccountId = l.AccountId?.Id.ToString(),
-                UsesAccountLedger = l.UsesAccountLedger,
                 Pinned = l.Pinned,
                 CreatedAt = new DateTimeOffset(l.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
                 Items = l.Items.Select(i => new ShoppingListItemResponse
@@ -303,16 +302,15 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        var res = await financeService.CreateShoppingListAsync(userId, request.Name, request.FromBalance, ct);
+        var res = await financeService.CreateShoppingListAsync(userId, request.Name, request.AccountId, ct);
 
         return res
             .Map(l => new ShoppingListResponse
             {
                 Id = l.Id.Id.ToString(),
                 Name = l.Name,
-                ListType = ShoppingListHelper.ResolveListType(l, userId),
+                CreatorId = l.CreatorId.Id.ToString(),
                 AccountId = l.AccountId?.Id.ToString(),
-                UsesAccountLedger = l.UsesAccountLedger,
                 Pinned = l.Pinned,
                 CreatedAt = new DateTimeOffset(l.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
                 Items = l.Items.Select(i => new ShoppingListItemResponse
@@ -334,16 +332,15 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        var res = await financeService.UpdateShoppingListAsync(userId, id, request.Name, request.Pinned, request.FromBalance, ct);
+        var res = await financeService.UpdateShoppingListAsync(userId, id, request.Name, request.Pinned, request.AccountId, ct, updateAccount: request.HasAccountId);
 
         return res
             .Map(l => new ShoppingListResponse
             {
                 Id = l.Id.Id.ToString(),
                 Name = l.Name,
-                ListType = ShoppingListHelper.ResolveListType(l, userId),
+                CreatorId = l.CreatorId.Id.ToString(),
                 AccountId = l.AccountId?.Id.ToString(),
-                UsesAccountLedger = l.UsesAccountLedger,
                 Pinned = l.Pinned,
                 CreatedAt = new DateTimeOffset(l.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
                 Items = l.Items.Select(i => new ShoppingListItemResponse

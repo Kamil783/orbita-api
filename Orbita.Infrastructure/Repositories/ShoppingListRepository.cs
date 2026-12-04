@@ -9,9 +9,9 @@ namespace Orbita.Infrastructure.Repositories;
 public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepository
 {
     public Task<bool> IsLinkedAccountAsync(Guid accountId, CancellationToken ct = default)
-        => db.ShoppingLists.AnyAsync(x => x.AccountId == accountId && x.UsesAccountLedger, ct);
+        => db.ShoppingLists.AnyAsync(x => x.AccountId == accountId, ct);
 
-    public async Task<List<ShoppingList>> GetForUserAsync(Guid teamId, Guid creatorId, CancellationToken ct = default)
+    public async Task<List<ShoppingList>> GetByTeamAsync(Guid teamId, CancellationToken ct = default)
     {
         var entities = await db.ShoppingLists
             .Include(x => x.Items.OrderBy(i => i.Order))
@@ -46,8 +46,6 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
 
         entity.Name = list.Name;
         entity.Pinned = list.Pinned;
-        entity.IsFromBalance = list.IsFromBalance;
-        entity.UsesAccountLedger = list.UsesAccountLedger;
         entity.AccountId = list.AccountId?.Id;
         return entity.ToDomain();
     }

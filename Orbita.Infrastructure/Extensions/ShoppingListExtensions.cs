@@ -14,8 +14,6 @@ public static class ShoppingListExtensions
             CreatorId = list.CreatorId.Id,
             TeamId = list.TeamId.Id,
             Name = list.Name,
-            IsFromBalance = list.IsFromBalance,
-            UsesAccountLedger = list.UsesAccountLedger,
             AccountId = list.AccountId?.Id,
             Pinned = list.Pinned,
             CreatedAt = list.CreatedAt,
@@ -30,11 +28,9 @@ public static class ShoppingListExtensions
             creatorId: new UserId(entity.CreatorId),
             teamId: new TeamId(entity.TeamId),
             name: entity.Name,
-            isFromBalance: entity.IsFromBalance,
             pinned: entity.Pinned,
             createdAt: entity.CreatedAt,
             items: entity.Items.Select(i => i.ToDomain()).ToList(),
-            usesAccountLedger: entity.UsesAccountLedger,
             accountId: entity.AccountId.HasValue ? new AccountId(entity.AccountId.Value) : null
         );
     }

@@ -267,57 +267,62 @@ public class FinanceService(
     public async Task<Result<List<ShoppingList>>> GetShoppingListsAsync(Guid userId, CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var lists = await shoppingListRepository.GetForUserAsync(teamId, userId, ct);
+        var lists = await shoppingListRepository.GetByTeamAsync(teamId, ct);
         return Result<List<ShoppingList>>.Ok(lists);
     }
 
-    public async Task<Result<ShoppingList>> CreateShoppingListAsync(Guid userId, string name, bool fromBalance, CancellationToken ct = default)
+    private async Task<Result<Account?>> ReadShoppingAccountAsync(Guid userId, Guid teamId, Guid? accountId, CancellationToken ct)
+    {
+        if (accountId is null) return Result<Account?>.Ok(null);
+        var account = await accountRepository.GetAsync(accountId.Value, ct);
+        if (account is null) return Result<Account?>.NotFound("Account not found.");
+        if (account.TeamId.Id != teamId) return Result<Account?>.Forbidden("Access denied.");
+        if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
+            return Result<Account?>.Forbidden("Only the account owner can select this personal account for purchases.");
+        if (account.IsArchived) return Result<Account?>.Conflict("Restore the archived account before selecting it for purchases.");
+        if (account.CurrencyCode != "RUB")
+            return Result<Account?>.Fail("Shopping list prices use RUB. Select a RUB account.", ErrorType.Validation);
+        if (await savingsGoalRepository.IsLinkedAccountAsync(account.Id.Id, ct))
+            return Result<Account?>.Conflict("A savings goal account cannot be used for shopping payments.");
+        return Result<Account?>.Ok(account);
+    }
+
+    public async Task<Result<ShoppingList>> CreateShoppingListAsync(Guid userId, string name, Guid? accountId, CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-
-        var list = ShoppingList.Create(
-            creatorId: new UserId(userId),
-            teamId: new TeamId(teamId),
-            name: name,
-            isFromBalance: fromBalance);
-
-        var financeAccount = fromBalance ? await financeAccounts.EnsureAsync(teamId, ct) : null;
-        list.EnableAccountLedger(financeAccount);
-
+        var source = await ReadShoppingAccountAsync(userId, teamId, accountId, ct);
+        if (!source.IsSuccess) return Result<ShoppingList>.Fail(source.Error!.Message, source.Error.Type);
+        ShoppingList list;
+        try { list = ShoppingList.Create(new UserId(userId), new TeamId(teamId), name, source.Value); }
+        catch (ArgumentException ex) { return Result<ShoppingList>.Fail(ex.Message, ErrorType.Validation); }
         var created = await shoppingListRepository.CreateAsync(list, ct);
-
         await unitOfWork.SaveChangesAsync(ct);
         return Result<ShoppingList>.Ok(created);
     }
 
-    public async Task<Result<ShoppingList>> UpdateShoppingListAsync(Guid userId, Guid listId, string? name, bool? pinned, bool? isFromBalance, CancellationToken ct = default)
+    public async Task<Result<ShoppingList>> UpdateShoppingListAsync(Guid userId, Guid listId, string? name, bool? pinned,
+        Guid? accountId, CancellationToken ct = default, bool updateAccount = false)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-
         var list = await shoppingListRepository.GetAsync(listId, ct);
-        if (list is null)
-            return Result<ShoppingList>.NotFound("Shopping list not found.");
-
-        if (list.TeamId.Id != teamId)
-            return Result<ShoppingList>.Forbidden("Access denied.");
-
+        if (list is null) return Result<ShoppingList>.NotFound("Shopping list not found.");
+        if (list.TeamId.Id != teamId) return Result<ShoppingList>.Forbidden("Access denied.");
+        Account? source = null;
+        var changeSource = updateAccount && list.AccountId?.Id != accountId;
+        if (changeSource)
+        {
+            var result = await ReadShoppingAccountAsync(userId, teamId, accountId, ct);
+            if (!result.IsSuccess) return Result<ShoppingList>.Fail(result.Error!.Message, result.Error.Type);
+            source = result.Value;
+        }
         try
         {
-            if (name is not null)
-                list.SetName(name);
-            if (pinned.HasValue)
-                list.SetPinned(pinned.Value);
-            if (isFromBalance.HasValue)
-                list.SetIsFromBalance(isFromBalance.Value);
-
+            if (name is not null) list.SetName(name);
+            if (pinned.HasValue) list.SetPinned(pinned.Value);
+            if (changeSource) list.SetAccount(source);
         }
-        catch (Exception ex)
-        {
-            return Result<ShoppingList>.Fail(ex.Message, ErrorType.Validation);
-        }
-
+        catch (ArgumentException ex) { return Result<ShoppingList>.Fail(ex.Message, ErrorType.Validation); }
         var updated = await shoppingListRepository.UpdateAsync(list, ct);
-
         await unitOfWork.SaveChangesAsync(ct);
         return Result<ShoppingList>.Ok(updated);
     }
@@ -406,9 +411,6 @@ public class FinanceService(
         if (item.ListId.Id != listId)
             return Result<ShoppingListItem>.NotFound("Shopping list item not found.");
 
-        if (!list.UsesAccountLedger && await teamRepository.GetFinanceAccountIdAsync(teamId, ct) is not null)
-            return Result<ShoppingListItem>.Conflict("The shopping list must be migrated before changing payments.");
-
         if (item.Bought == bought)
             return Result<ShoppingListItem>.Ok(item);
 
@@ -422,7 +424,7 @@ public class FinanceService(
                 if (!sync.IsSuccess)
                     return Result<ShoppingListItem>.Fail(sync.Error!.Message, sync.Error.Type);
             }
-            else if (list.UsesAccountLedger)
+            else
             {
                 var cancelled = await shoppingListPaymentService.CancelAsync(userId, list, item, token);
                 if (!cancelled.IsSuccess)
@@ -438,9 +440,7 @@ public class FinanceService(
     /// только через операцию (её дельту), иначе сумма операции и баланс расходятся.
     /// </summary>
     private Task<Result> SyncBoughtItemTransactionAsync(Guid userId, ShoppingListItem item, ShoppingList list, CancellationToken ct)
-        => list.UsesAccountLedger
-            ? shoppingListPaymentService.SyncAsync(userId, list, item, ct)
-            : Task.FromResult(Result.Conflict("The shopping list must be migrated before recording payments."));
+        => shoppingListPaymentService.SyncAsync(userId, list, item, ct);
 
     public async Task<Result> ReorderShoppingListItemsAsync(Guid userId, Guid listId, List<Guid> itemIds, CancellationToken ct = default)
     {
