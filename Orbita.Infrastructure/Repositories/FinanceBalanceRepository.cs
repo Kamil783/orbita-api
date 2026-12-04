@@ -7,54 +7,30 @@ using Orbita.Infrastructure.Persistence;
 
 namespace Orbita.Infrastructure.Repositories;
 
-/// <summary>Balance is read from Accounts; FinanceBalances retains only month-close metadata.</summary>
+/// <summary>Read-only budget-account balance. Monthly capital observations are stored separately for all accounts.</summary>
 public class FinanceBalanceRepository(OrbitaDbContext db, IFinanceAccountProvider financeAccounts) : IFinanceBalanceRepository
 {
     private IQueryable<BalanceRow> Rows() =>
         from b in db.FinanceBalances.AsNoTracking()
         join a in db.Accounts on b.CurrentAccountId equals (Guid?)a.Id
-        select new BalanceRow { TeamId = b.TeamId, Balance = a.Balance, Previous = b.PreviousMonthBalance,
-            ClosedAt = b.LastMonthClosedAt, UpdatedAt = a.UpdatedAt };
+        select new BalanceRow { TeamId = b.TeamId, Balance = a.Balance, UpdatedAt = a.UpdatedAt };
 
     public async Task<FinanceBalance?> GetAsync(Guid teamId, CancellationToken ct = default)
     {
         var row = await Rows().FirstOrDefaultAsync(x => x.TeamId == teamId, ct);
         return row is null ? null : Map(row);
     }
-    public async Task<List<FinanceBalance>> GetAllAsync(CancellationToken ct = default)
-        => (await Rows().ToListAsync(ct)).Select(Map).ToList();
     public async Task<FinanceBalance> EnsureAsync(Guid teamId, CancellationToken ct = default)
     {
         await financeAccounts.EnsureAsync(teamId, ct);
-        return await GetAsync(teamId, ct) ?? throw new InvalidOperationException("Month-close metadata not found.");
-    }
-    public Task<FinanceBalance> CreateAsync(FinanceBalance balance, CancellationToken ct = default)
-        => throw new NotSupportedException("Finance account provisioning owns balance initialization.");
-    public Task<FinanceBalance?> AdjustAsync(Guid teamId, long delta, CancellationToken ct = default)
-        => throw new NotSupportedException("Record an account transaction or adjustment instead.");
-
-    public async Task<bool> CloseMonthAsync(Guid teamId, DateTime currentMonthStart, CancellationToken ct = default)
-    {
-        var now = DateTime.UtcNow;
-        await db.FlushBeforeSetBasedAsync(ct);
-        var affected = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE "FinanceBalances" AS b
-            SET "PreviousMonthBalance" = (a."Balance" * 100)::bigint,
-                "LastMonthClosedAt" = {currentMonthStart}, "UpdatedAt" = {now}
-            FROM "Accounts" AS a
-            WHERE b."TeamId" = {teamId} AND a."Id" = b."CurrentAccountId"
-                AND (b."LastMonthClosedAt" IS NULL OR b."LastMonthClosedAt" < {currentMonthStart});
-            """, ct);
-        return affected > 0;
+        return await GetAsync(teamId, ct) ?? throw new InvalidOperationException("Finance account binding not found.");
     }
     private static FinanceBalance Map(BalanceRow row) => FinanceBalance.Restore(new(row.TeamId),
-        BudgetMoney.ToKopecks(row.Balance), row.Previous, row.ClosedAt, row.UpdatedAt);
+        BudgetMoney.ToKopecks(row.Balance), row.UpdatedAt);
     private sealed class BalanceRow
     {
         public Guid TeamId { get; set; }
         public decimal Balance { get; set; }
-        public long Previous { get; set; }
-        public DateTime? ClosedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
     }
 }

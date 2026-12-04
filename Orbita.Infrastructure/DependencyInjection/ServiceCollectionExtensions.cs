@@ -95,6 +95,8 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITodoItemRepository, TodoItemRepository>();
         services.AddScoped<IWeekRepository, WeekRepository>();
         services.AddScoped<IFinanceBalanceRepository, FinanceBalanceRepository>();
+        services.AddScoped<IAccountBalanceHistoryRepository, AccountBalanceHistoryRepository>();
+        services.AddSingleton(TimeProvider.System);
         services.AddScoped<IFinanceCategoryRepository, FinanceCategoryRepository>();
         services.AddScoped<ISavingsGoalRepository, SavingsGoalRepository>();
         services.AddScoped<ISpendingLimitRepository, SpendingLimitRepository>();

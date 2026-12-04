@@ -3,6 +3,7 @@ namespace Orbita.Contracts.ApiDto.Wallet.Responses;
 public sealed class AccountsTotalResponse
 {
     public decimal TotalRub { get; init; }
+    public BalanceTrendResponse Trend { get; init; } = default!;
     public List<AccountTotalItemResponse> Items { get; init; } = [];
 }
 
@@ -19,3 +20,7 @@ public sealed class AccountTotalItemResponse
     /// </summary>
     public decimal? ConvertedRub { get; init; }
 }
+
+public sealed record BalanceTrendResponse(DateOnly PeriodStart, DateTime? ReferenceCapturedAt, decimal? ReferenceTotalRub,
+    decimal? ChangeRub, decimal? ChangePercent, bool CanCompare, bool CompositionChanged,
+    int UnvaluedAccountCount, int ReferenceUnvaluedAccountCount, string? UnavailableReason);

@@ -54,6 +54,9 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
             .Map(t => new AccountsTotalResponse
             {
                 TotalRub = t.TotalRub,
+                Trend = new BalanceTrendResponse(t.Trend.PeriodStart, t.Trend.ReferenceCapturedAt, t.Trend.ReferenceTotalRub,
+                    t.Trend.ChangeRub, t.Trend.ChangePercent, t.Trend.CanCompare, t.Trend.CompositionChanged,
+                    t.Trend.UnvaluedAccountCount, t.Trend.ReferenceUnvaluedAccountCount, t.Trend.UnavailableReason),
                 Items = t.Items.Select(i => new AccountTotalItemResponse
                 {
                     Id = i.Account.Id.Id.ToString(),
@@ -66,6 +69,14 @@ public class AccountsController(IAccountService accountService) : AuthorizedCont
                 }).ToList()
             })
             .ToActionResult(HttpContext);
+    }
+
+    [HttpGet("balance-history")]
+    public async Task<IActionResult> GetBalanceHistory(CancellationToken ct, [FromQuery] int take = 24)
+    {
+        if (!TryGetUserId(out var userId)) return Unauthorized();
+        var result = await accountService.GetBalanceHistoryAsync(userId, take, ct);
+        return result.ToActionResult(HttpContext);
     }
 
     [HttpPost]

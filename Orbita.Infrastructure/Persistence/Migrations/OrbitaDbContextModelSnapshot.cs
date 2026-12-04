@@ -152,6 +152,78 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountBalanceSnapshotEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CapturedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("TotalRub")
+                        .HasColumnType("numeric");
+
+                    b.Property<int>("UnvaluedAccountCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeamId", "PeriodStart")
+                        .IsUnique();
+
+                    b.ToTable("AccountBalanceSnapshots");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountBalanceSnapshotItemEntity", b =>
+                {
+                    b.Property<Guid>("SnapshotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Balance")
+                        .HasColumnType("numeric(28,8)");
+
+                    b.Property<decimal?>("BalanceRub")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<bool>("IncludeInTotal")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Nominal")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("RateAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("RateToRub")
+                        .HasColumnType("numeric(28,8)");
+
+                    b.HasKey("SnapshotId", "AccountId");
+
+                    b.ToTable("AccountBalanceSnapshotItems");
+                });
+
             modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -600,12 +672,6 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid?>("CurrentAccountId")
                         .HasColumnType("uuid");
-
-                    b.Property<DateTime?>("LastMonthClosedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long>("PreviousMonthBalance")
-                        .HasColumnType("bigint");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1446,6 +1512,24 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountBalanceSnapshotEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.TeamEntity", null)
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountBalanceSnapshotItemEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountBalanceSnapshotEntity", null)
+                        .WithMany("Items")
+                        .HasForeignKey("SnapshotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountEntity", b =>
                 {
                     b.HasOne("Orbita.Infrastructure.Entities.CurrencyEntity", "Currency")
@@ -1676,6 +1760,11 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountBalanceSnapshotEntity", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.BacklogTaskEntity", b =>

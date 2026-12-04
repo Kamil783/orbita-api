@@ -25,19 +25,6 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
             .ToActionResult(HttpContext);
     }
 
-    [HttpGet("balance/previous-month")]
-    public async Task<IActionResult> GetPreviousMonthBalance(CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        var res = await financeService.GetPreviousMonthBalanceAsync(userId, ct);
-
-        return res
-            .Map(b => new BalanceResponse { Balance = b.PreviousMonthBalance })
-            .ToActionResult(HttpContext);
-    }
-
     [HttpPatch("balance")]
     public async Task<IActionResult> AdjustBalance([FromBody] AdjustBalanceRequest request, CancellationToken ct)
     {

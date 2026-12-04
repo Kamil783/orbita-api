@@ -31,7 +31,7 @@ public sealed class FinanceAccountProvider(OrbitaDbContext db, IDefaultAccountPr
         {
             var metadata = await db.FinanceBalances.AsNoTracking().FirstOrDefaultAsync(x => x.TeamId == teamId, ct);
             if (metadata?.CurrentAccountId is null && (
-                metadata is not null && (metadata.Balance != 0 || metadata.PreviousMonthBalance != 0)))
+                metadata is not null && metadata.Balance != 0))
                 throw new InvalidOperationException("Existing finance data must be migrated first.");
             var members = await db.Users.Where(x => x.TeamId == teamId).OrderBy(x => x.Id).Select(x => x.Id).ToListAsync(ct);
             if (members.Count == 0) throw new InvalidOperationException("The team has no member to create its finance account.");
@@ -55,10 +55,10 @@ public sealed class FinanceAccountProvider(OrbitaDbContext db, IDefaultAccountPr
             ON CONFLICT ("AccountId") DO NOTHING;
             """, ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO "FinanceBalances" ("TeamId", "Balance", "PreviousMonthBalance", "UpdatedAt", "CurrentAccountId")
-            VALUES ({teamId}, 0, 0, {DateTime.UtcNow}, {account.Id.Id})
+            INSERT INTO "FinanceBalances" ("TeamId", "Balance", "UpdatedAt", "CurrentAccountId")
+            VALUES ({teamId}, 0, {DateTime.UtcNow}, {account.Id.Id})
             ON CONFLICT ("TeamId") DO UPDATE SET "CurrentAccountId" = EXCLUDED."CurrentAccountId",
-                "PreviousMonthBalance" = 0, "LastMonthClosedAt" = NULL, "UpdatedAt" = EXCLUDED."UpdatedAt"
+                "UpdatedAt" = EXCLUDED."UpdatedAt"
             WHERE "FinanceBalances"."CurrentAccountId" IS DISTINCT FROM EXCLUDED."CurrentAccountId";
             """, ct);
         db.DetachTracked<FinanceBalanceEntity>(x => x.TeamId == teamId);

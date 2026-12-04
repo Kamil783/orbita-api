@@ -26,6 +26,8 @@ public class OrbitaDbContext(DbContextOptions<OrbitaDbContext> options) : Identi
     public DbSet<PlannedPurchaseEntity> PlannedPurchases => Set<PlannedPurchaseEntity>();
     public DbSet<RecurringTaskEntity> RecurringTasks => Set<RecurringTaskEntity>();
     public DbSet<CurrencyEntity> Currencies => Set<CurrencyEntity>();
+    public DbSet<AccountBalanceSnapshotEntity> AccountBalanceSnapshots => Set<AccountBalanceSnapshotEntity>();
+    public DbSet<AccountBalanceSnapshotItemEntity> AccountBalanceSnapshotItems => Set<AccountBalanceSnapshotItemEntity>();
     public DbSet<AccountEntity> Accounts => Set<AccountEntity>();
     public DbSet<AccountTransactionEntity> AccountTransactions => Set<AccountTransactionEntity>();
     public DbSet<IdempotentRequestEntity> IdempotentRequests => Set<IdempotentRequestEntity>();

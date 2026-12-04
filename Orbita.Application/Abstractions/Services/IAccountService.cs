@@ -26,6 +26,7 @@ public interface IAccountService
     /// конвертация для этого счёта возвращается как null, и он не учитывается в TotalRub.
     /// </summary>
     Task<Result<AccountsTotal>> GetTotalAsync(Guid userId, CancellationToken ct = default);
+    Task<Result<IReadOnlyList<BalanceSnapshot>>> GetBalanceHistoryAsync(Guid userId, int take = 24, CancellationToken ct = default);
 
     Task<Result<List<AccountTransaction>>> QueryTransactionsAsync(Guid userId, TransactionFilter filter, CancellationToken ct = default);
     Task<Result<PagedResult<AccountTransaction>>> GetTransactionPageAsync(Guid userId, TransactionFilter filter, int page, int pageSize, CancellationToken ct = default);

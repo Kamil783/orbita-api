@@ -22,7 +22,8 @@ public class AccountService(
     IDefaultAccountProvider defaultAccounts,
     IFinanceAccountProvider financeAccounts,
     IFinanceBalanceRepository financeBalances,
-    INotificationDispatcher notifications) : IAccountService
+    INotificationDispatcher notifications,
+    IAccountBalanceHistoryRepository balanceHistory, TimeProvider clock) : IAccountService
 {
     public async Task<Result<List<Account>>> GetAsync(Guid userId, CancellationToken ct = default, bool includeArchived = false)
     {
@@ -152,26 +153,15 @@ public class AccountService(
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
         await defaultAccounts.EnsureAsync(userId, teamId, ct);
-        var accounts = await accountRepository.GetByTeamAsync(teamId, ct, includeArchived: true);
+        return Result<AccountsTotal>.Ok(await balanceHistory.GetTotalAsync(teamId, clock.GetUtcNow().UtcDateTime, ct));
+    }
 
-        var currencies = (await currencyRepository.GetAllAsync(ct))
-            .ToDictionary(c => c.Code, c => c, StringComparer.OrdinalIgnoreCase);
-
-        var items = new List<AccountTotalItem>(accounts.Count);
-        decimal total = 0m;
-
-        foreach (var account in accounts)
-        {
-            currencies.TryGetValue(account.CurrencyCode, out var currency);
-            var converted = currency?.ConvertToRub(account.Balance);
-
-            if (account.IncludeInTotal && !account.IsArchived && converted.HasValue)
-                total += converted.Value;
-
-            items.Add(new AccountTotalItem(account, converted, currency));
-        }
-
-        return Result<AccountsTotal>.Ok(new AccountsTotal(total, items));
+    public async Task<Result<IReadOnlyList<BalanceSnapshot>>> GetBalanceHistoryAsync(Guid userId, int take = 24, CancellationToken ct = default)
+    {
+        if (take is < 1 or > 120)
+            return Result<IReadOnlyList<BalanceSnapshot>>.Fail("take must be between 1 and 120.", ErrorType.Validation);
+        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
+        return Result<IReadOnlyList<BalanceSnapshot>>.Ok(await balanceHistory.GetHistoryAsync(teamId, take, ct));
     }
 
     public Task<Result<List<AccountTransaction>>> GetTransactionsAsync(Guid userId, Guid? accountId, bool withoutAccount, CancellationToken ct = default)

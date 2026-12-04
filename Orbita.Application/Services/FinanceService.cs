@@ -35,14 +35,6 @@ public class FinanceService(
         return Result<FinanceBalance>.Ok(balance);
     }
 
-    public async Task<Result<FinanceBalance>> GetPreviousMonthBalanceAsync(Guid userId, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var balance = await balanceRepository.EnsureAsync(teamId, ct);
-
-        return Result<FinanceBalance>.Ok(balance);
-    }
-
     public async Task<Result<FinanceBalance>> AdjustBalanceAsync(Guid userId, long amount, CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
