@@ -1,4 +1,5 @@
-﻿using Orbita.Application.Models.Results;
+using Orbita.Application.Exceptions;
+using Orbita.Application.Models.Results;
 
 namespace Orbita.Api.Factories;
 
@@ -37,6 +38,7 @@ public static class ErrorResponseFactory
     {
         var statusCode = ex switch
         {
+            TaskBoardBusyException => StatusCodes.Status409Conflict,
             ArgumentException => StatusCodes.Status400BadRequest,
             UnauthorizedAccessException => StatusCodes.Status401Unauthorized,
             KeyNotFoundException => StatusCodes.Status404NotFound,
@@ -57,8 +59,8 @@ public static class ErrorResponseFactory
         {
             title,
             status = statusCode,
-            code = "unexpected_error",
-            detail = isDevelopment ? ex.Message : "An unexpected error occurred.",
+            code = ex is TaskBoardBusyException ? "task_board_busy" : "unexpected_error",
+            detail = ex is TaskBoardBusyException || isDevelopment ? ex.Message : "An unexpected error occurred.",
             traceId = ctx.TraceIdentifier,
             path = ctx.Request.Path.Value,
             method = ctx.Request.Method,

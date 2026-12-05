@@ -1,3 +1,5 @@
+using Npgsql;
+using Orbita.Application.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Domain.Entities;
@@ -14,10 +16,31 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
     {
         if (db.Database.CurrentTransaction is null)
             throw new InvalidOperationException("Board changes require a transaction.");
-        // A stable row shared by all board and week operations; no global lock across families.
-        _ = await db.Teams.FromSqlInterpolated($"SELECT * FROM \"Teams\" WHERE \"Id\" = {teamId} FOR NO KEY UPDATE")
-            .AsNoTracking().SingleAsync(ct);
+        // A transaction-local setting must not leak through the connection pool. Restore the
+        // caller's timeout after acquiring the team row, so other statements keep their own policy.
+        var previousTimeout = await db.Database.SqlQueryRaw<string>(
+            "SELECT current_setting('lock_timeout') AS \"Value\"").SingleAsync(ct);
+        await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '2s';", ct);
+        try
+        {
+            _ = await db.Teams.FromSqlInterpolated($"SELECT * FROM \"Teams\" WHERE \"Id\" = {teamId} FOR NO KEY UPDATE")
+                .AsNoTracking().SingleAsync(ct);
+        }
+        catch (Exception ex) when (IsTeamLockTimeout(ex))
+        {
+            ct.ThrowIfCancellationRequested();
+            // Do not continue SQL in the failed transaction. UnitOfWork rolls it back;
+            // only then may the API turn this expected contention into HTTP 409.
+            throw new TaskBoardBusyException(ex);
+        }
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT set_config('lock_timeout', {previousTimeout}, true);", ct);
     }
+
+    // EF/Npgsql's non-retrying execution strategy wraps transient SQL errors from queries.
+    private static bool IsTeamLockTimeout(Exception ex)
+        => ex is PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable }
+            or InvalidOperationException { InnerException: PostgresException { SqlState: PostgresErrorCodes.LockNotAvailable } };
 
     public async Task<TodoItem?> GetAsync(Guid id, CancellationToken ct = default)
     {
