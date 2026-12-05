@@ -490,6 +490,11 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsCompleted")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsRoutine")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTime?>("OverdueNotifiedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -498,6 +503,12 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("ProgressPct")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("RoutineSourceTaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RoutineSourceWeekId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("TeamId")
                         .HasColumnType("uuid");
@@ -513,11 +524,18 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("IsArchived");
 
+                    b.HasIndex("RoutineSourceTaskId")
+                        .IsUnique()
+                        .HasFilter("\"RoutineSourceTaskId\" IS NOT NULL");
+
                     b.HasIndex("TeamId");
 
                     b.HasIndex("IsCompleted", "InWeek");
 
-                    b.ToTable("BacklogTasks");
+                    b.ToTable("BacklogTasks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BacklogTasks_RoutineSource", "(\"RoutineSourceTaskId\" IS NULL) = (\"RoutineSourceWeekId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.CalendarEventEntity", b =>

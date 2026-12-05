@@ -4,6 +4,7 @@ namespace Orbita.Application.Abstractions.Repositories;
 
 public interface ITeamRepository
 {
+    Task<IReadOnlyCollection<Guid>> GetMemberIdsAsync(Guid teamId, CancellationToken ct = default);
     Task<bool> AreMembersAsync(Guid teamId, IReadOnlyCollection<Guid> userIds, CancellationToken ct = default);
     Task<Guid?> GetFinanceAccountIdAsync(Guid teamId, CancellationToken ct = default);
     Task<Team?> GetAsync(Guid teamId, CancellationToken ct = default);

@@ -20,6 +20,7 @@ public static class BacklogTaskExtensions
             EstimateMinutes = request.EstimateMinutes,
             AssigneeIds = request.Assignee,
             Description = request.Description,
+            IsRoutine = request.IsRoutine,
             ProgressPct = request.ProgressPct
         };
     }
@@ -34,6 +35,7 @@ public static class BacklogTaskExtensions
             DueDate = request.DueDate,
             EstimateMinutes = request.EstimateMinutes,
             AssigneeIds = request.AssigneeIds,
+            IsRoutine = request.IsRoutine,
             ProgressPct = request.ProgressPct
         };
     }
@@ -50,6 +52,9 @@ public static class BacklogTaskExtensions
             DueDisplayText = historical ? task.DueDate?.ToString("dd.MM.yyyy") : BacklogTaskPresentationHelper.GetDueDisplayText(task.DueDate, now),
             EstimateMinutes = task.EstimateMinutes,
             EstimateDisplayText = BacklogTaskPresentationHelper.GetEstimateDisplayText(task.EstimateMinutes),
+            IsRoutine = task.IsRoutine,
+            RoutineSourceTaskId = task.RoutineSourceTaskId?.Id.ToString(),
+            RoutineSourceWeekId = task.RoutineSourceWeekId?.Id.ToString(),
             IsCompleted = task.IsCompleted,
             InWeek = task.InWeek,
             ProgressPct = task.ProgressPct,

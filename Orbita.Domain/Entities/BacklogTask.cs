@@ -15,6 +15,10 @@ public class BacklogTask
     public bool InWeek { get; private set; }
     public bool IsCompleted { get; private set; }
     public bool IsArchived { get; private set; }
+    public bool IsRoutine { get; private set; }
+    /// <summary>Read-only provenance of a server-generated weekly occurrence.</summary>
+    public BacklogTaskId? RoutineSourceTaskId { get; private set; }
+    public WeekId? RoutineSourceWeekId { get; private set; }
 
     public DateTime? DueDate { get; private set; }
     public int? EstimateMinutes { get; private set; }
@@ -54,7 +58,8 @@ public class BacklogTask
         int? progressPct,
         DateTime? overdueNotifiedAt,
         IEnumerable<UserId> assignees,
-        IEnumerable<TimeEntry>? timeEntries = null)
+        IEnumerable<TimeEntry>? timeEntries = null,
+        bool isRoutine = false, BacklogTaskId? routineSourceTaskId = null, WeekId? routineSourceWeekId = null)
     {
         Id = id;
         Title = title;
@@ -66,6 +71,9 @@ public class BacklogTask
         InWeek = inWeek;
         IsCompleted = isCompleted;
         IsArchived = isArchived;
+        IsRoutine = isRoutine;
+        RoutineSourceTaskId = routineSourceTaskId;
+        RoutineSourceWeekId = routineSourceWeekId;
         DueDate = NormalizeToUtc(dueDate);
         EstimateMinutes = estimateMinutes;
         ProgressPct = progressPct;
@@ -90,7 +98,8 @@ public class BacklogTask
         int? progressPct,
         DateTime? overdueNotifiedAt,
         IEnumerable<UserId> assignees,
-        IEnumerable<TimeEntry>? timeEntries = null)
+        IEnumerable<TimeEntry>? timeEntries = null,
+        bool isRoutine = false, BacklogTaskId? routineSourceTaskId = null, WeekId? routineSourceWeekId = null)
     {
         return new BacklogTask(
             id,
@@ -108,7 +117,7 @@ public class BacklogTask
             progressPct,
             overdueNotifiedAt,
             assignees,
-            timeEntries);
+            timeEntries, isRoutine, routineSourceTaskId, routineSourceWeekId);
     }
 
     public static BacklogTask Create(
@@ -120,7 +129,7 @@ public class BacklogTask
         DateTime? dueDate,
         int? estimateMinutes,
         int? progressPct,
-        IEnumerable<UserId> assignees)
+        IEnumerable<UserId> assignees, bool isRoutine = false)
     {
         if (string.IsNullOrWhiteSpace(title))
             throw new ArgumentException("Title is required.", nameof(title));
@@ -146,7 +155,25 @@ public class BacklogTask
             estimateMinutes,
             progressPct,
             overdueNotifiedAt: null,
-            assignees);
+            assignees, isRoutine: isRoutine);
+    }
+
+    public void SetIsRoutine(bool isRoutine) => IsRoutine = isRoutine;
+
+    /// <summary>Start a fresh backlog occurrence; the original keeps its actual completion and work log.</summary>
+    public BacklogTask CreateNextRoutineOccurrence(WeekId closedWeekId, IEnumerable<UserId> assignees)
+    {
+        ArgumentNullException.ThrowIfNull(closedWeekId);
+        if (closedWeekId.Id == Guid.Empty)
+            throw new ArgumentException("The closing week must have an identifier.", nameof(closedWeekId));
+        if (!IsRoutine || !InWeek || IsArchived)
+            throw new InvalidOperationException("Only an active routine task on the closing week can be repeated.");
+
+        var next = Create(Title, Priority, Description, CreatorId, TeamId, dueDate: null,
+            EstimateMinutes, TrackProgress ? 0 : null, assignees.Distinct(), isRoutine: true);
+        next.RoutineSourceTaskId = Id;
+        next.RoutineSourceWeekId = closedWeekId;
+        return next;
     }
 
     public void SetDueDate(DateTime? dueDate)

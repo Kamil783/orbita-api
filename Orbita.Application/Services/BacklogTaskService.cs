@@ -32,7 +32,7 @@ public class BacklogTaskService(IBacklogTaskRepository backlogRepository, ITodoI
             try
             {
                 task = BacklogTask.Create(command.Title, priority, command.Description ?? string.Empty, new(currentUserId),
-                    new(teamId), command.DueDate, command.EstimateMinutes, command.ProgressPct, assignees.Select(x => new UserId(x)));
+                    new(teamId), command.DueDate, command.EstimateMinutes, command.ProgressPct, assignees.Select(x => new UserId(x)), isRoutine: command.IsRoutine);
             }
             catch (ArgumentException ex) { return Result<BacklogTask>.Fail(ex.Message, ErrorType.Validation); }
             var created = await backlogRepository.CreateAsync(task, token);
@@ -63,6 +63,7 @@ public class BacklogTaskService(IBacklogTaskRepository backlogRepository, ITodoI
                 if (command.Priority is not null) task.SetPriority(Enum.Parse<TodoItemPriority>(command.Priority, true));
                 if (command.DueDate.HasValue) task.SetDueDate(command.DueDate);
                 if (command.EstimateMinutes.HasValue) task.SetEstimateMinutes(command.EstimateMinutes);
+                if (command.IsRoutine.HasValue) task.SetIsRoutine(command.IsRoutine.Value);
                 if (command.ProgressPct.HasValue) task.SetProgressPct(command.ProgressPct);
                 if (command.AssigneeIds is not null) task.SetAssignees(command.AssigneeIds.Distinct().Select(x => new UserId(x)));
             }

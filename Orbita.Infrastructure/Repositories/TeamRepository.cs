@@ -9,6 +9,9 @@ namespace Orbita.Infrastructure.Repositories;
 
 public class TeamRepository(OrbitaDbContext db) : ITeamRepository
 {
+    public async Task<IReadOnlyCollection<Guid>> GetMemberIdsAsync(Guid teamId, CancellationToken ct = default)
+        => await db.Users.AsNoTracking().Where(x => x.TeamId == teamId).Select(x => x.Id).ToListAsync(ct);
+
     public async Task<bool> AreMembersAsync(Guid teamId, IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
     {
         var distinct = userIds.Distinct().ToArray();

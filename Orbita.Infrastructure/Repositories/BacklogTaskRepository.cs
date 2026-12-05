@@ -194,6 +194,7 @@ public class BacklogTaskRepository(OrbitaDbContext db) : IBacklogTaskRepository
         target.InWeek = source.InWeek;
         target.IsCompleted = source.IsCompleted;
         target.IsArchived = source.IsArchived;
+        target.IsRoutine = source.IsRoutine;
         target.DueDate = source.DueDate;
         target.EstimateMinutes = source.EstimateMinutes;
         target.ProgressPct = source.ProgressPct;

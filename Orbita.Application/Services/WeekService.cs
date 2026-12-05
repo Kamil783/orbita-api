@@ -7,7 +7,7 @@ using Orbita.Domain.Entities;
 namespace Orbita.Application.Services;
 
 public class WeekService(IWeekRepository weekRepository, IBacklogTaskRepository backlogTaskRepository,
-    ITodoItemRepository todoItemRepository, ITeamProvider teamProvider, IUnitOfWork unitOfWork) : IWeekService
+    ITodoItemRepository todoItemRepository, ITeamProvider teamProvider, IUnitOfWork unitOfWork, ITeamRepository teams) : IWeekService
 {
     public async Task<Result<Week>> CreateNewWeekAsync(Guid userId, DateTime startDate, DateTime endDate, CancellationToken ct = default)
         => await CreateNewWeekForTeamAsync(await teamProvider.GetTeamIdAsync(userId, ct), userId, startDate, endDate, ct);
@@ -41,6 +41,9 @@ public class WeekService(IWeekRepository weekRepository, IBacklogTaskRepository 
                 return Result<Week>.Conflict("The new week must start after the current week ends.");
 
             var tasks = await backlogTaskRepository.GetByTeamAsync(teamId, token);
+            var routines = tasks.Where(x => x.InWeek && x.IsRoutine).ToList();
+            if (current is null && routines.Count > 0)
+                return Result<Week>.Conflict("Routine work cannot be repeated because its current week is missing.");
             if (current is not null)
             {
                 // Include carried work as well as finished work. Freeze it before changing any lifecycle flags.
@@ -49,14 +52,25 @@ public class WeekService(IWeekRepository weekRepository, IBacklogTaskRepository 
                 await weekRepository.ArchiveAsync(current, tasks.Where(x => members.Contains(x.Id.Id)).ToList(), token);
             }
 
-            var completedIds = tasks.Where(x => x.InWeek && x.IsCompleted).Select(x => x.Id.Id).ToList();
-            var cards = await todoItemRepository.GetByBacklogIdBatchAsync(completedIds, token);
+            if (routines.Count > 0)
+            {
+                var members = (await teams.GetMemberIdsAsync(teamId, token)).ToHashSet();
+                foreach (var routine in routines)
+                {
+                    var nextOccurrence = routine.CreateNextRoutineOccurrence(current!.Id,
+                        routine.Assignees.Where(x => members.Contains(x.Id)));
+                    await backlogTaskRepository.CreateAsync(nextOccurrence, token);
+                }
+            }
+            // A routine's weekly occurrence ends even when unfinished; its new occurrence waits in the backlog.
+            var archiveIds = tasks.Where(x => x.InWeek && (x.IsCompleted || x.IsRoutine)).Select(x => x.Id.Id).ToList();
+            var cards = await todoItemRepository.GetByBacklogIdBatchAsync(archiveIds, token);
             await todoItemRepository.DeleteBatchAsync(cards.Select(x => x.Id.Id), token);
-            await backlogTaskRepository.ArchiveBatchAsync(completedIds, token);
+            await backlogTaskRepository.ArchiveBatchAsync(archiveIds, token);
             // Release the old active-week unique key before inserting the next row, in the same transaction.
             await unitOfWork.SaveChangesAsync(token);
             var next = Week.Create(creatorId.HasValue ? new(creatorId.Value) : null, new(teamId), startDate, endDate);
-            foreach (var task in tasks.Where(x => x.InWeek && !x.IsCompleted)) next.AddTask(task.Id);
+            foreach (var task in tasks.Where(x => x.InWeek && !x.IsCompleted && !x.IsRoutine)) next.AddTask(task.Id);
             return Result<Week>.Ok(await weekRepository.CreateAsync(next, token));
         }, ct);
     }

@@ -1,4 +1,4 @@
-﻿namespace Orbita.Application.Commands.BacklogTasks;
+namespace Orbita.Application.Commands.BacklogTasks;
 
 public class CreateBacklogTaskCommand
 {
@@ -8,5 +8,6 @@ public class CreateBacklogTaskCommand
     public int? EstimateMinutes { get; init; }
     public IReadOnlyCollection<Guid> AssigneeIds { get; init; } = [];
     public string? Description { get; init; }
+    public bool IsRoutine { get; init; }
     public int? ProgressPct { get; init; }
 }
