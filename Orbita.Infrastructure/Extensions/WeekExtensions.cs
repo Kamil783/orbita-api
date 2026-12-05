@@ -17,6 +17,7 @@ public static class WeekExtensions
             StartDate = week.StartDate,
             EndDate = week.EndDate,
             IsArchived = week.IsArchived,
+            HasTaskSnapshot = week.HasTaskSnapshot,
             CreatedAt = week.CreatedAt,
             BacklogTaskWeeks = week.TaskIds
                 .Select(t => new BacklogTaskWeekEntity
@@ -38,7 +39,8 @@ public static class WeekExtensions
             endDate: entity.EndDate,
             isArchived: entity.IsArchived,
             createdAt: entity.CreatedAt,
-            taskIds: entity.BacklogTaskWeeks.Select(x => new BacklogTaskId(x.BacklogTaskId))
+            taskIds: entity.BacklogTaskWeeks.Select(x => new BacklogTaskId(x.BacklogTaskId)),
+            hasTaskSnapshot: entity.HasTaskSnapshot
         );
     }
 }

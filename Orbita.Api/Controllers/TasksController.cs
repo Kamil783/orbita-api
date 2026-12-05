@@ -45,7 +45,7 @@ public class TasksController(ITodoItemService service, IWeekService weekService,
             request.ToColumnId,
             request.FromIndex,
             request.ToIndex,
-            ct);
+            ct, request.BeforeTaskId, request.AfterTaskId);
 
         return res.ToActionResult(HttpContext);
     }

@@ -10,6 +10,7 @@ public class Week
     public DateTime StartDate { get; private set; }
     public DateTime EndDate { get; private set; }
     public bool IsArchived { get; private set; }
+    public bool HasTaskSnapshot { get; private set; }
     public DateTime CreatedAt { get; private set; }
 
     private readonly List<BacklogTaskId> _taskIds = [];
@@ -42,7 +43,7 @@ public class Week
         DateTime endDate,
         bool isArchived,
         DateTime createdAt,
-        IEnumerable<BacklogTaskId>? taskIds = null)
+        IEnumerable<BacklogTaskId>? taskIds = null, bool hasTaskSnapshot = false)
     {
         var week = new Week
         {
@@ -52,6 +53,7 @@ public class Week
             StartDate = startDate,
             EndDate = endDate,
             IsArchived = isArchived,
+            HasTaskSnapshot = hasTaskSnapshot,
             CreatedAt = createdAt
         };
         if (taskIds is not null)
@@ -62,6 +64,7 @@ public class Week
     public void Archive()
     {
         IsArchived = true;
+        HasTaskSnapshot = true;
     }
 
     public void AddTask(BacklogTaskId taskId)

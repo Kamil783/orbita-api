@@ -5,12 +5,20 @@ using Orbita.Infrastructure.Entities;
 using Orbita.Infrastructure.Entities.Mapping;
 using Orbita.Infrastructure.Extensions;
 using Orbita.Infrastructure.Persistence;
-using System.Threading.Tasks;
 
 namespace Orbita.Infrastructure.Repositories;
 
 public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
 {
+    public async Task LockTeamAsync(Guid teamId, CancellationToken ct = default)
+    {
+        if (db.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Board changes require a transaction.");
+        // A stable row shared by all board and week operations; no global lock across families.
+        _ = await db.Teams.FromSqlInterpolated($"SELECT * FROM \"Teams\" WHERE \"Id\" = {teamId} FOR NO KEY UPDATE")
+            .AsNoTracking().SingleAsync(ct);
+    }
+
     public async Task<TodoItem?> GetAsync(Guid id, CancellationToken ct = default)
     {
         var entity = await db.TodoItems
@@ -73,7 +81,7 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
         var target = await db.TodoItems
             .AsNoTracking()
             .Where(x => x.Id == id)
-            .Select(x => new { x.ColumnId, x.SortOrder })
+            .Select(x => new { x.TeamId, x.ColumnId, x.SortOrder })
             .FirstOrDefaultAsync(ct);
 
         if (target is null)
@@ -90,7 +98,7 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
 
         // Shift down all items that came after the deleted one in the same column
         await db.TodoItems
-            .Where(x => x.ColumnId == target.ColumnId && x.SortOrder > target.SortOrder)
+            .Where(x => x.TeamId == target.TeamId && x.ColumnId == target.ColumnId && x.SortOrder > target.SortOrder)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.SortOrder, x => x.SortOrder - 1), ct);
 
         await tx.CommitAsync(ct);
@@ -106,7 +114,7 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
         // Collect affected columns before deleting
         var affectedColumnIds = await db.TodoItems
             .Where(x => idList.Contains(x.Id))
-            .Select(x => x.ColumnId)
+            .Select(x => new { x.TeamId, x.ColumnId })
             .Distinct()
             .ToListAsync(ct);
 
@@ -122,10 +130,10 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
         db.DetachTracked<TodoItemEntity>(x => idList.Contains(x.Id));
 
         // Re-pack sort orders (0, 1, 2, …) for each affected column
-        foreach (var columnId in affectedColumnIds)
+        foreach (var column in affectedColumnIds)
         {
             var remaining = await db.TodoItems
-                .Where(x => x.ColumnId == columnId)
+                .Where(x => x.TeamId == column.TeamId && x.ColumnId == column.ColumnId)
                 .OrderBy(x => x.SortOrder)
                 .ToListAsync(ct);
 
@@ -140,100 +148,42 @@ public class TodoItemRepository(OrbitaDbContext db) : ITodoItemRepository
         await tx.CommitAsync(ct);
     }
 
-    public async Task<int> GetMaxSortOrderAsync(Guid columnId, CancellationToken ct = default)
+    public async Task<int> GetMaxSortOrderAsync(Guid teamId, Guid columnId, CancellationToken ct = default)
+        => await db.TodoItems.Where(x => x.TeamId == teamId && x.ColumnId == columnId)
+            .MaxAsync(x => (int?)x.SortOrder, ct) ?? -1;
+
+    public async Task<bool> MoveCardAsync(Guid teamId, Guid taskId, Guid toColumnId, int toIndex,
+        Guid? beforeTaskId = null, Guid? afterTaskId = null, CancellationToken ct = default)
     {
-        var hasItems = await db.TodoItems.AnyAsync(x => x.ColumnId == columnId, ct);
-        if (!hasItems)
-            return -1;
-
-        return await db.TodoItems
-            .Where(x => x.ColumnId == columnId)
-            .MaxAsync(x => x.SortOrder, ct);
-    }
-
-    public async Task<bool> MoveCardAsync(
-        Guid taskId, Guid fromColumnId, Guid toColumnId,
-        int fromIndex, int toIndex, CancellationToken ct = default)
-    {
-        var sourceItems = await db.TodoItems
-            .Where(x => x.ColumnId == fromColumnId)
-            .OrderBy(x => x.SortOrder)
-            .ToListAsync(ct);
-
-        if (fromIndex < 0 || fromIndex >= sourceItems.Count)
-            return false;
-
-        if (sourceItems[fromIndex].Id != taskId)
-            return false;
-
-        var movedEntity = sourceItems[fromIndex];
-        sourceItems.RemoveAt(fromIndex);
-
-        if (fromColumnId == toColumnId)
+        var item = await db.TodoItems.SingleOrDefaultAsync(x => x.Id == taskId && x.TeamId == teamId, ct);
+        if (item is null) return false;
+        var source = await db.TodoItems.Where(x => x.TeamId == teamId && x.ColumnId == item.ColumnId && x.Id != taskId)
+            .OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToListAsync(ct);
+        var target = item.ColumnId == toColumnId ? source
+            : await db.TodoItems.Where(x => x.TeamId == teamId && x.ColumnId == toColumnId && x.Id != taskId)
+                .OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToListAsync(ct);
+        if (beforeTaskId.HasValue || afterTaskId.HasValue)
         {
-            if (toIndex < 0 || toIndex > sourceItems.Count)
-                return false;
-
-            sourceItems.Insert(toIndex, movedEntity);
-
-            for (var i = 0; i < sourceItems.Count; i++)
-                sourceItems[i].SortOrder = i;
+            if (beforeTaskId.HasValue && afterTaskId.HasValue) return false;
+            var anchor = beforeTaskId ?? afterTaskId;
+            var index = target.FindIndex(x => x.Id == anchor);
+            if (index < 0) return false;
+            toIndex = index + (afterTaskId.HasValue ? 1 : 0);
         }
-        else
-        {
-            for (var i = 0; i < sourceItems.Count; i++)
-                sourceItems[i].SortOrder = i;
-
-            var targetItems = await db.TodoItems
-                .Where(x => x.ColumnId == toColumnId)
-                .OrderBy(x => x.SortOrder)
-                .ToListAsync(ct);
-
-            if (toIndex < 0 || toIndex > targetItems.Count)
-                return false;
-
-            movedEntity.ColumnId = toColumnId;
-            targetItems.Insert(toIndex, movedEntity);
-
-            for (var i = 0; i < targetItems.Count; i++)
-                targetItems[i].SortOrder = i;
-        }
-
+        if (toIndex < 0 || toIndex > target.Count) return false;
+        for (var i = 0; i < source.Count; i++) source[i].SortOrder = i;
+        target.Insert(toIndex, item);
+        item.ColumnId = toColumnId;
+        item.UpdatedAtUtc = DateTime.UtcNow;
+        for (var i = 0; i < target.Count; i++) target[i].SortOrder = i;
         return true;
     }
 
-    /// <inheritdoc cref="DeleteAsync"/>
-    public async Task MoveCardToEndAsync(Guid taskId, Guid targetColumnId, CancellationToken ct = default)
+    public async Task MoveCardToEndAsync(Guid teamId, Guid taskId, Guid targetColumnId, CancellationToken ct = default)
     {
-        var entity = await db.TodoItems.FirstOrDefaultAsync(x => x.Id == taskId, ct);
-        if (entity is null)
-            return;
-
-        var sourceColumnId = entity.ColumnId;
-        var sourceOrder = entity.SortOrder;
-
-        var maxSort = await GetMaxSortOrderAsync(targetColumnId, ct);
-
-        await using var tx = await db.BeginLocalTransactionAsync(ct);
-
-        entity.ColumnId = targetColumnId;
-        // If moving within the same column, the card will be last — account for the gap left behind
-        entity.SortOrder = sourceColumnId == targetColumnId ? maxSort : maxSort + 1;
-        entity.UpdatedAtUtc = DateTime.UtcNow;
-
-        // Свой flush: перемещение должно попасть в ту же локальную транзакцию,
-        // что и уплотнение колонки ниже.
-        await db.FlushBeforeSetBasedAsync(ct);
-
-        // Compact the source column if the card moved to a different column
-        if (sourceColumnId != targetColumnId)
-        {
-            await db.TodoItems
-                .Where(x => x.ColumnId == sourceColumnId && x.SortOrder > sourceOrder)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.SortOrder, x => x.SortOrder - 1), ct);
-        }
-
-        await tx.CommitAsync(ct);
+        var count = await db.TodoItems.CountAsync(x => x.TeamId == teamId && x.ColumnId == targetColumnId && x.Id != taskId, ct);
+        if (!await MoveCardAsync(teamId, taskId, targetColumnId, count, ct: ct))
+            throw new InvalidOperationException("The card is no longer available.");
     }
 
     private static void MapToExistingEntity(TodoItem source, TodoItemEntity target)

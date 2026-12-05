@@ -32,6 +32,7 @@ public class WeekEntityConfiguration : IEntityTypeConfiguration<WeekEntity>
             .IsRequired();
 
         b.HasIndex(x => x.TeamId);
+        b.HasIndex(x => x.TeamId).IsUnique().HasFilter("NOT \"IsArchived\"").HasDatabaseName("IX_Weeks_OneCurrentPerTeam");
         b.HasIndex(x => new { x.TeamId, x.IsArchived });
     }
 }

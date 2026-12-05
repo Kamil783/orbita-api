@@ -1313,6 +1313,10 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BacklogId")
+                        .IsUnique()
+                        .HasFilter("\"BacklogId\" IS NOT NULL");
+
                     b.HasIndex("ColumnId");
 
                     b.HasIndex("DeadlineUtc");
@@ -1443,6 +1447,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("EndDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("HasTaskSnapshot")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean");
 
@@ -1454,11 +1461,31 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TeamId");
+                    b.HasIndex("TeamId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Weeks_OneCurrentPerTeam")
+                        .HasFilter("NOT \"IsArchived\"");
 
                     b.HasIndex("TeamId", "IsArchived");
 
                     b.ToTable("Weeks");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.WeekTaskSnapshotEntity", b =>
+                {
+                    b.Property<Guid>("WeekId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BacklogTaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("WeekId", "BacklogTaskId");
+
+                    b.ToTable("WeekTaskSnapshots");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -1760,6 +1787,15 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.WeekTaskSnapshotEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.WeekEntity", null)
+                        .WithMany()
+                        .HasForeignKey("WeekId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountBalanceSnapshotEntity", b =>

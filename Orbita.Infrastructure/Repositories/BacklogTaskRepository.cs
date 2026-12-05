@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Domain.Entities;
 using Orbita.Infrastructure.Entities;
@@ -132,7 +132,7 @@ public class BacklogTaskRepository(OrbitaDbContext db) : IBacklogTaskRepository
 
     public async Task<IReadOnlyCollection<BacklogTask>> GetOverdueUnnotifiedAsync(DateTime utcNow, CancellationToken ct = default)
     {
-        var entities = await db.BacklogTasks
+        var entities = await db.BacklogTasks.AsNoTracking()
             .Include(x => x.Assignees)
             .Include(x => x.TimeEntries)
             .Where(x =>

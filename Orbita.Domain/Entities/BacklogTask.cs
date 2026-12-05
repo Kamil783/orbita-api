@@ -128,6 +128,9 @@ public class BacklogTask
         if (estimateMinutes is < 0)
             throw new ArgumentOutOfRangeException(nameof(estimateMinutes), "Estimate cannot be negative.");
 
+        if (progressPct is < 0 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(progressPct), "Progress must be between 0 and 100.");
+
         return new BacklogTask(
             new BacklogTaskId(Guid.NewGuid()),
             title,
@@ -231,6 +234,8 @@ public class BacklogTask
 
     public void SetProgressPct(int? progressPct)
     {
+        if (progressPct is < 0 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(progressPct), "Progress must be between 0 and 100.");
         ProgressPct = progressPct;
     }
 

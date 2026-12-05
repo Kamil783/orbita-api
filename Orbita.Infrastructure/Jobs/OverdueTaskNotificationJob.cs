@@ -14,6 +14,7 @@ namespace Orbita.Infrastructure.Jobs;
 /// </summary>
 public class OverdueTaskNotificationJob(
     IBacklogTaskRepository backlogTaskRepository,
+    ITodoItemRepository board,
     INotificationDispatcher notificationDispatcher,
     IUnitOfWork unitOfWork,
     ILogger<OverdueTaskNotificationJob> logger) : IDailyJob
@@ -38,12 +39,16 @@ public class OverdueTaskNotificationJob(
         var now = DateTime.UtcNow;
         var overdueTasks = await backlogTaskRepository.GetOverdueUnnotifiedAsync(now, ct);
 
-        foreach (var task in overdueTasks)
+        foreach (var candidate in overdueTasks)
         {
             try
             {
                 await unitOfWork.ExecuteAsync(async token =>
                 {
+                    await board.LockTeamAsync(candidate.TeamId.Id, token);
+                    var task = await backlogTaskRepository.GetAsync(candidate.Id.Id, token);
+                    if (task is null || task.IsCompleted || task.IsArchived || task.OverdueNotifiedAt.HasValue
+                        || !task.DueDate.HasValue || task.DueDate.Value >= now) return Result.Ok();
                     var assignees = task.Assignees.Select(a => a.Id).Distinct().ToList();
 
                     var due = task.DueDate!.Value;
@@ -76,7 +81,7 @@ public class OverdueTaskNotificationJob(
                 logger.LogError(
                     ex,
                     "Overdue notification failed for task {TaskId}; continuing.",
-                    task.Id.Id);
+                    candidate.Id.Id);
             }
         }
     }

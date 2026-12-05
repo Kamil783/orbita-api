@@ -1,4 +1,4 @@
-﻿using Orbita.Application.Commands.BacklogTasks;
+using Orbita.Application.Commands.BacklogTasks;
 using Orbita.Application.Helpers;
 using Orbita.Contracts.ApiDto.Tasks.Requests;
 using Orbita.Contracts.ApiDto.Tasks.Responses;
@@ -38,7 +38,7 @@ public static class BacklogTaskExtensions
         };
     }
 
-    public static BacklogTaskResponse ToResponse(this BacklogTask task, DateTime now, string[]? weekLabels = null)
+    public static BacklogTaskResponse ToResponse(this BacklogTask task, DateTime now, string[]? weekLabels = null, bool historical = false)
     {
         return new BacklogTaskResponse
         {
@@ -47,7 +47,7 @@ public static class BacklogTaskExtensions
             Description = string.IsNullOrWhiteSpace(task.Description) ? null : task.Description,
             Priority = MapPriority(task.Priority),
             DueDate = task.DueDate?.ToString("yyyy-MM-dd"),
-            DueDisplayText = BacklogTaskPresentationHelper.GetDueDisplayText(task.DueDate, now),
+            DueDisplayText = historical ? task.DueDate?.ToString("dd.MM.yyyy") : BacklogTaskPresentationHelper.GetDueDisplayText(task.DueDate, now),
             EstimateMinutes = task.EstimateMinutes,
             EstimateDisplayText = BacklogTaskPresentationHelper.GetEstimateDisplayText(task.EstimateMinutes),
             IsCompleted = task.IsCompleted,

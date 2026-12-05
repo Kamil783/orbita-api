@@ -100,6 +100,13 @@ public class TodoItem
         return item;
     }
 
+    public void SetStatus(TodoItemStatus status)
+    {
+        TaskStatus = status;
+        if (status != TodoItemStatus.Done) CompletedText = null;
+        UpdatedAtUtc = DateTime.UtcNow;
+    }
+
     public void MoveTo(ColumnId columnId, int sortOrder)
     {
         ColumnId = columnId;
