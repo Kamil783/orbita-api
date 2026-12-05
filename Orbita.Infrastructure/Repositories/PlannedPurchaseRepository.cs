@@ -62,7 +62,6 @@ public class PlannedPurchaseRepository(OrbitaDbContext db) : IPlannedPurchaseRep
     {
         var entity = purchase.ToEntity();
         await db.PlannedPurchases.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -84,7 +83,6 @@ public class PlannedPurchaseRepository(OrbitaDbContext db) : IPlannedPurchaseRep
         entity.Status = purchase.Status;
         entity.UpdatedAt = purchase.UpdatedAt;
 
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -94,7 +92,6 @@ public class PlannedPurchaseRepository(OrbitaDbContext db) : IPlannedPurchaseRep
         if (entity is not null)
         {
             db.PlannedPurchases.Remove(entity);
-            await db.SaveChangesAsync(ct);
         }
     }
 }

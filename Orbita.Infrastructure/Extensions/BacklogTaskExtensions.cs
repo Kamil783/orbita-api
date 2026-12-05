@@ -22,6 +22,9 @@ public static class BacklogTaskExtensions
             InWeek = backlogTask.InWeek,
             IsCompleted = backlogTask.IsCompleted,
             IsArchived = backlogTask.IsArchived,
+            IsRoutine = backlogTask.IsRoutine,
+            RoutineSourceTaskId = backlogTask.RoutineSourceTaskId?.Id,
+            RoutineSourceWeekId = backlogTask.RoutineSourceWeekId?.Id,
             DueDate = backlogTask.DueDate,
             EstimateMinutes = backlogTask.EstimateMinutes,
             ProgressPct = backlogTask.ProgressPct,
@@ -54,7 +57,10 @@ public static class BacklogTaskExtensions
              progressPct: entity.ProgressPct,
              overdueNotifiedAt: entity.OverdueNotifiedAt,
              assignees: entity.Assignees.Select(a => new UserId(a.UserId)),
-             timeEntries: entity.TimeEntries.Select(t => t.ToDomain())
+             timeEntries: entity.TimeEntries.Select(t => t.ToDomain()),
+             isRoutine: entity.IsRoutine,
+             routineSourceTaskId: entity.RoutineSourceTaskId.HasValue ? new BacklogTaskId(entity.RoutineSourceTaskId.Value) : null,
+             routineSourceWeekId: entity.RoutineSourceWeekId.HasValue ? new WeekId(entity.RoutineSourceWeekId.Value) : null
          );
     }
 }

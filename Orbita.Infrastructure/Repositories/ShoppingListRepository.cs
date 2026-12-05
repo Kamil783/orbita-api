@@ -8,7 +8,10 @@ namespace Orbita.Infrastructure.Repositories;
 
 public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepository
 {
-    public async Task<List<ShoppingList>> GetForUserAsync(Guid teamId, Guid creatorId, CancellationToken ct = default)
+    public Task<bool> IsLinkedAccountAsync(Guid accountId, CancellationToken ct = default)
+        => db.ShoppingLists.AnyAsync(x => x.AccountId == accountId, ct);
+
+    public async Task<List<ShoppingList>> GetByTeamAsync(Guid teamId, CancellationToken ct = default)
     {
         var entities = await db.ShoppingLists
             .Include(x => x.Items.OrderBy(i => i.Order))
@@ -31,7 +34,6 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
     {
         var entity = list.ToEntity();
         await db.ShoppingLists.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -44,7 +46,7 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
 
         entity.Name = list.Name;
         entity.Pinned = list.Pinned;
-        await db.SaveChangesAsync(ct);
+        entity.AccountId = list.AccountId?.Id;
         return entity.ToDomain();
     }
 
@@ -54,7 +56,6 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
         if (entity is not null)
         {
             db.ShoppingLists.Remove(entity);
-            await db.SaveChangesAsync(ct);
         }
     }
 
@@ -62,7 +63,6 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
     {
         var entity = item.ToEntity();
         await db.ShoppingListItems.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -81,8 +81,7 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
         entity.Price = item.Price;
         entity.Bought = item.Bought;
         entity.Order = item.Order;
-        entity.FinanceTransactionId = item.FinanceTransactionId?.Id;
-        await db.SaveChangesAsync(ct);
+        entity.AccountTransactionId = item.AccountTransactionId?.Id;
         return entity.ToDomain();
     }
 
@@ -92,7 +91,6 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
         if (entity is not null)
         {
             db.ShoppingListItems.Remove(entity);
-            await db.SaveChangesAsync(ct);
         }
     }
 
@@ -119,6 +117,5 @@ public class ShoppingListRepository(OrbitaDbContext db) : IShoppingListRepositor
                 entity.Order = i;
         }
 
-        await db.SaveChangesAsync(ct);
     }
 }

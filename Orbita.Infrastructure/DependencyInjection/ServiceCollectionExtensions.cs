@@ -95,8 +95,9 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITodoItemRepository, TodoItemRepository>();
         services.AddScoped<IWeekRepository, WeekRepository>();
         services.AddScoped<IFinanceBalanceRepository, FinanceBalanceRepository>();
+        services.AddScoped<IAccountBalanceHistoryRepository, AccountBalanceHistoryRepository>();
+        services.AddSingleton(TimeProvider.System);
         services.AddScoped<IFinanceCategoryRepository, FinanceCategoryRepository>();
-        services.AddScoped<IFinanceTransactionRepository, FinanceTransactionRepository>();
         services.AddScoped<ISavingsGoalRepository, SavingsGoalRepository>();
         services.AddScoped<ISpendingLimitRepository, SpendingLimitRepository>();
         services.AddScoped<ITeamCapacityRepository, TeamCapacityRepository>();
@@ -111,9 +112,12 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ITeamRepository, TeamRepository>();
         services.AddScoped<IShoppingListRepository, ShoppingListRepository>();
         services.AddScoped<ITeamProvider, TeamProvider>();
+        services.AddScoped<IFinanceAccountProvider, FinanceAccountProvider>();
+        services.AddScoped<IDefaultAccountProvider, DefaultAccountProvider>();
         services.AddScoped<IAppNotificationRepository, AppNotificationRepository>();
         services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IIdempotencyStore, IdempotencyStore>();
 
         services.AddSignalR();
 

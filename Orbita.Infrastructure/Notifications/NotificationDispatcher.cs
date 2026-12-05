@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.SignalR;
+using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Contracts.ApiDto.Notifications;
@@ -8,10 +9,15 @@ using Orbita.Domain.ValueObjects;
 
 namespace Orbita.Infrastructure.Notifications;
 
+/// <summary>
+/// Запись уведомления идёт в текущей транзакции, а пуш в хаб откладывается до её коммита:
+/// иначе при откате пользователь получил бы уведомление о событии, которого не было.
+/// </summary>
 public class NotificationDispatcher(
     IAppNotificationRepository repository,
     ITeamRepository teamRepository,
-    IHubContext<NotificationsHub> hubContext) : INotificationDispatcher
+    IHubContext<NotificationsHub> hubContext,
+    IUnitOfWork unitOfWork) : INotificationDispatcher
 {
     public async Task<AppNotificationResponse> SendAsync(
         Guid userId,
@@ -27,11 +33,7 @@ public class NotificationDispatcher(
         var dto = ToResponse(notification);
 
         if (pushOverHub)
-        {
-            await hubContext.Clients
-                .Group(userId.ToString())
-                .SendAsync("ReceiveNotification", dto, ct);
-        }
+            await PushAfterCommitAsync(userId, dto, ct);
 
         return dto;
     }
@@ -70,15 +72,18 @@ public class NotificationDispatcher(
         if (pushOverHub)
         {
             for (var i = 0; i < recipients.Count; i++)
-            {
-                await hubContext.Clients
-                    .Group(recipients[i].ToString())
-                    .SendAsync("ReceiveNotification", results[i], ct);
-            }
+                await PushAfterCommitAsync(recipients[i], results[i], ct);
         }
 
         return results;
     }
+
+    private Task PushAfterCommitAsync(Guid userId, AppNotificationResponse dto, CancellationToken ct)
+        => unitOfWork.EnqueueAfterCommitAsync(
+            token => hubContext.Clients
+                .Group(userId.ToString())
+                .SendAsync("ReceiveNotification", dto, token),
+            ct);
 
     public static AppNotificationResponse ToResponse(AppNotification n) => new()
     {

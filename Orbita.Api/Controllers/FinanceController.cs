@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Orbita.Api.Filters;
 using Orbita.Api.Extensions;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Helpers;
@@ -21,19 +22,6 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
 
         return res
             .Map(b => new BalanceResponse { Balance = b.Balance })
-            .ToActionResult(HttpContext);
-    }
-
-    [HttpGet("balance/previous-month")]
-    public async Task<IActionResult> GetPreviousMonthBalance(CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        var res = await financeService.GetPreviousMonthBalanceAsync(userId, ct);
-
-        return res
-            .Map(b => new BalanceResponse { Balance = b.PreviousMonthBalance })
             .ToActionResult(HttpContext);
     }
 
@@ -120,99 +108,6 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
             .ToActionResult(HttpContext);
     }
 
-    [HttpGet("transactions")]
-    public async Task<IActionResult> GetTransactions(CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        var res = await financeService.GetTransactionsAsync(userId, ct);
-
-        return res
-            .Map(txs => txs.Select(t => new TransactionResponse
-            {
-                Id = t.Id.Id.ToString(),
-                CategoryId = t.CategoryId?.Id.ToString(),
-                Title = t.Title,
-                Date = t.CreatedAt.ToString("yyyy-MM-dd"),
-                Amount = t.Amount,
-                Timestamp = new DateTimeOffset(t.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
-                TransactionType = FinanceTransactionHelper.ResolveTransactionType(t, userId)
-            }).ToList())
-            .ToActionResult(HttpContext);
-    }
-
-    [HttpPost("transactions")]
-    public async Task<IActionResult> CreateTransaction([FromBody] CreateTransactionRequest request, CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        Guid? categoryId = null;
-        if (!string.IsNullOrEmpty(request.CategoryId))
-        {
-            if (!Guid.TryParse(request.CategoryId, out var parsedCategoryId))
-                return BadRequest("Invalid category id.");
-            categoryId = parsedCategoryId;
-        }
-
-        var res = await financeService.CreateTransactionAsync(userId, categoryId, request.Title, request.Amount, request.FromBalance, request.Date, ct);
-
-        return res
-            .Map(t => new TransactionResponse
-            {
-                Id = t.Id.Id.ToString(),
-                CategoryId = t.CategoryId?.Id.ToString(),
-                Title = t.Title,
-                Date = t.CreatedAt.ToString("yyyy-MM-dd"),
-                Amount = t.Amount,
-                Timestamp = new DateTimeOffset(t.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
-                TransactionType = FinanceTransactionHelper.ResolveTransactionType(t, userId)
-            })
-            .ToActionResult(HttpContext);
-    }
-
-    [HttpPatch("transactions/{id}")]
-    public async Task<IActionResult> UpdateTransaction([FromRoute] Guid id, [FromBody] UpdateTransactionRequest request, CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        Guid? categoryId = null;
-        if (request.CategoryId is not null)
-        {
-            if (!Guid.TryParse(request.CategoryId, out var parsedCategoryId))
-                return BadRequest("Invalid category id.");
-            categoryId = parsedCategoryId;
-        }
-
-        var res = await financeService.UpdateTransactionAsync(userId, id, categoryId, request.Title, request.Amount, request.FromBalance, request.Date, ct);
-
-        return res
-            .Map(t => new TransactionResponse
-            {
-                Id = t.Id.Id.ToString(),
-                CategoryId = t.CategoryId?.Id.ToString(),
-                Title = t.Title,
-                Date = t.CreatedAt.ToString("yyyy-MM-dd"),
-                Amount = t.Amount,
-                Timestamp = new DateTimeOffset(t.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
-                TransactionType = FinanceTransactionHelper.ResolveTransactionType(t, userId)
-            })
-            .ToActionResult(HttpContext);
-    }
-
-    [HttpDelete("transactions/{id}")]
-    public async Task<IActionResult> DeleteTransaction([FromRoute] Guid id, CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        var res = await financeService.DeleteTransactionAsync(userId, id, ct);
-
-        return res.ToActionResult(HttpContext);
-    }
-
     [HttpGet("savings-goals")]
     public async Task<IActionResult> GetSavingsGoals(CancellationToken ct)
     {
@@ -227,7 +122,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = g.Id.Id.ToString(),
                 Name = g.Name,
                 Target = g.Target,
-                Current = g.Current
+                Current = g.Current,
+                AccountId = g.AccountId?.Id.ToString()
             }).ToList())
             .ToActionResult(HttpContext);
     }
@@ -246,7 +142,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = g.Id.Id.ToString(),
                 Name = g.Name,
                 Target = g.Target,
-                Current = g.Current
+                Current = g.Current,
+                AccountId = g.AccountId?.Id.ToString()
             })
             .ToActionResult(HttpContext);
     }
@@ -265,7 +162,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = g.Id.Id.ToString(),
                 Name = g.Name,
                 Target = g.Target,
-                Current = g.Current
+                Current = g.Current,
+                AccountId = g.AccountId?.Id.ToString()
             })
             .ToActionResult(HttpContext);
     }
@@ -284,7 +182,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = g.Id.Id.ToString(),
                 Name = g.Name,
                 Target = g.Target,
-                Current = g.Current
+                Current = g.Current,
+                AccountId = g.AccountId?.Id.ToString()
             })
             .ToActionResult(HttpContext);
     }
@@ -303,7 +202,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = g.Id.Id.ToString(),
                 Name = g.Name,
                 Target = g.Target,
-                Current = g.Current
+                Current = g.Current,
+                AccountId = g.AccountId?.Id.ToString()
             })
             .ToActionResult(HttpContext);
     }
@@ -366,7 +266,8 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
             {
                 Id = l.Id.Id.ToString(),
                 Name = l.Name,
-                ListType = ShoppingListHelper.ResolveListType(l, userId),
+                CreatorId = l.CreatorId.Id.ToString(),
+                AccountId = l.AccountId?.Id.ToString(),
                 Pinned = l.Pinned,
                 CreatedAt = new DateTimeOffset(l.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
                 Items = l.Items.Select(i => new ShoppingListItemResponse
@@ -374,6 +275,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                     Id = i.Id.Id.ToString(),
                     Name = i.Name,
                     Price = i.Price,
+                    TransactionId = i.AccountTransactionId?.Id.ToString(),
                     Bought = i.Bought,
                     Order = i.Order
                 }).ToList()
@@ -387,14 +289,15 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        var res = await financeService.CreateShoppingListAsync(userId, request.Name, request.FromBalance, ct);
+        var res = await financeService.CreateShoppingListAsync(userId, request.Name, request.AccountId, ct);
 
         return res
             .Map(l => new ShoppingListResponse
             {
                 Id = l.Id.Id.ToString(),
                 Name = l.Name,
-                ListType = ShoppingListHelper.ResolveListType(l, userId),
+                CreatorId = l.CreatorId.Id.ToString(),
+                AccountId = l.AccountId?.Id.ToString(),
                 Pinned = l.Pinned,
                 CreatedAt = new DateTimeOffset(l.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
                 Items = l.Items.Select(i => new ShoppingListItemResponse
@@ -402,6 +305,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                     Id = i.Id.Id.ToString(),
                     Name = i.Name,
                     Price = i.Price,
+                    TransactionId = i.AccountTransactionId?.Id.ToString(),
                     Bought = i.Bought,
                     Order = i.Order
                 }).ToList()
@@ -415,14 +319,15 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
         if (!TryGetUserId(out var userId))
             return Unauthorized();
 
-        var res = await financeService.UpdateShoppingListAsync(userId, id, request.Name, request.Pinned, request.FromBalance, ct);
+        var res = await financeService.UpdateShoppingListAsync(userId, id, request.Name, request.Pinned, request.AccountId, ct, updateAccount: request.HasAccountId);
 
         return res
             .Map(l => new ShoppingListResponse
             {
                 Id = l.Id.Id.ToString(),
                 Name = l.Name,
-                ListType = ShoppingListHelper.ResolveListType(l, userId),
+                CreatorId = l.CreatorId.Id.ToString(),
+                AccountId = l.AccountId?.Id.ToString(),
                 Pinned = l.Pinned,
                 CreatedAt = new DateTimeOffset(l.CreatedAt, TimeSpan.Zero).ToUnixTimeMilliseconds(),
                 Items = l.Items.Select(i => new ShoppingListItemResponse
@@ -430,6 +335,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                     Id = i.Id.Id.ToString(),
                     Name = i.Name,
                     Price = i.Price,
+                    TransactionId = i.AccountTransactionId?.Id.ToString(),
                     Bought = i.Bought,
                     Order = i.Order
                 }).ToList()
@@ -462,6 +368,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = i.Id.Id.ToString(),
                 Name = i.Name,
                 Price = i.Price,
+                TransactionId = i.AccountTransactionId?.Id.ToString(),
                 Bought = i.Bought,
                 Order = i.Order
             })
@@ -493,6 +400,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = i.Id.Id.ToString(),
                 Name = i.Name,
                 Price = i.Price,
+                TransactionId = i.AccountTransactionId?.Id.ToString(),
                 Bought = i.Bought,
                 Order = i.Order
             })
@@ -513,6 +421,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
                 Id = i.Id.Id.ToString(),
                 Name = i.Name,
                 Price = i.Price,
+                TransactionId = i.AccountTransactionId?.Id.ToString(),
                 Bought = i.Bought,
                 Order = i.Order
             })
@@ -530,23 +439,6 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
         return res.ToActionResult(HttpContext);
     }
 
-    [HttpGet("chart-data")]
-    public async Task<IActionResult> GetChartData([FromQuery] string period, CancellationToken ct)
-    {
-        if (!TryGetUserId(out var userId))
-            return Unauthorized();
-
-        var res = await financeService.GetChartDataAsync(userId, period, ct);
-
-        return res
-            .Map(data => data.Select(d => new ChartDataPointResponse
-            {
-                Label = d.Label,
-                Value = d.Value
-            }).ToList())
-            .ToActionResult(HttpContext);
-    }
-
     [HttpGet("recurring-payments")]
     public async Task<IActionResult> GetRecurringPayments(CancellationToken ct)
     {
@@ -561,8 +453,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
     }
 
     [HttpPost("recurring-payments")]
-    public async Task<IActionResult> CreateRecurringPayment(
-        [FromBody] CreateRecurringPaymentRequest request, CancellationToken ct)
+    public async Task<IActionResult> CreateRecurringPayment([FromBody] CreateRecurringPaymentRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
@@ -576,8 +467,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
     }
 
     [HttpPatch("recurring-payments/{id:guid}")]
-    public async Task<IActionResult> UpdateRecurringPayment(
-        Guid id, [FromBody] UpdateRecurringPaymentRequest request, CancellationToken ct)
+    public async Task<IActionResult> UpdateRecurringPayment(Guid id, [FromBody] UpdateRecurringPaymentRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
@@ -665,8 +555,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
     }
 
     [HttpPost("planned-purchases")]
-    public async Task<IActionResult> CreatePlannedPurchase(
-        [FromBody] CreatePlannedPurchaseRequest request, CancellationToken ct)
+    public async Task<IActionResult> CreatePlannedPurchase([FromBody] CreatePlannedPurchaseRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
@@ -709,8 +598,7 @@ public class FinanceController(IFinanceService financeService) : AuthorizedContr
     }
 
     [HttpPatch("planned-purchases/{id:guid}")]
-    public async Task<IActionResult> UpdatePlannedPurchase(
-        Guid id, [FromBody] UpdatePlannedPurchaseRequest request, CancellationToken ct)
+    public async Task<IActionResult> UpdatePlannedPurchase(Guid id, [FromBody] UpdatePlannedPurchaseRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Jobs;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Domain.Entities;
@@ -8,14 +9,13 @@ using Orbita.Infrastructure.ExternalServices;
 namespace Orbita.Infrastructure.Jobs;
 
 /// <summary>
-/// Тянет курсы крипты с CoinGecko (simple/price API, RUB vs_currency) в те же слоты,
-/// что и CBR-job: 07:00 / 14:00 / 20:00 UTC. Гейт по
-/// <see cref="ICurrencyRepository.GetLatestFetchedAtAsync"/> по записям с
-/// <see cref="CurrencyKind.Crypto"/> — фиатный фетч и крипто-фетч независимы.
+/// Обновляет курсы криптовалют в 07:00, 14:00 и 20:00 UTC.
+/// Пропускает обработанные слоты независимо от обновления фиатных валют.
 /// </summary>
 public class CoinGeckoRatesFetchJob(
     CoinGeckoRatesClient coinGeckoClient,
     ICurrencyRepository currencyRepository,
+    IUnitOfWork unitOfWork,
     ILogger<CoinGeckoRatesFetchJob> logger) : IDailyJob
 {
     private static readonly int[] SlotsUtc = [7, 14, 20];
@@ -58,6 +58,7 @@ public class CoinGeckoRatesFetchJob(
         }).ToList();
 
         await currencyRepository.UpsertManyAsync(currencies, ct);
+        await unitOfWork.SaveChangesAsync(ct);
 
         logger.LogInformation(
             "CoinGecko rates updated: {Count} coins for slot {Slot:O}.", currencies.Count, slotStart);

@@ -6,7 +6,7 @@ public class ShoppingListItem
 {
     public ShoppingListItemId Id { get; private set; }
     public ShoppingListId ListId { get; private set; }
-    public FinanceTransactionId? FinanceTransactionId { get; private set; }
+    public AccountTransactionId? AccountTransactionId { get; private set; }
     public string Name { get; private set; }
     public long? Price { get; private set; }
     public bool Bought { get; private set; }
@@ -14,11 +14,7 @@ public class ShoppingListItem
 
     private ShoppingListItem() { }
 
-    public static ShoppingListItem Create(
-        ShoppingListId listId,
-        string name,
-        long? price,
-        int order)
+    public static ShoppingListItem Create(ShoppingListId listId, string name, long? price, int order)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name is required.", nameof(name));
@@ -30,7 +26,6 @@ public class ShoppingListItem
         {
             Id = new ShoppingListItemId(Guid.NewGuid()),
             ListId = listId,
-            FinanceTransactionId = null,
             Name = name,
             Price = price,
             Bought = false,
@@ -41,17 +36,16 @@ public class ShoppingListItem
     public static ShoppingListItem Restore(
         ShoppingListItemId id,
         ShoppingListId listId,
-        FinanceTransactionId? financeTransactionId,
         string name,
         long? price,
         bool bought,
-        int order)
+        int order, AccountTransactionId? accountTransactionId = null)
     {
         return new ShoppingListItem
         {
             Id = id,
             ListId = listId,
-            FinanceTransactionId = financeTransactionId,
+            AccountTransactionId = accountTransactionId,
             Name = name,
             Price = price,
             Bought = bought,
@@ -59,7 +53,7 @@ public class ShoppingListItem
         };
     }
 
-    public long UpdateDetails(string? name, long? price)
+    public void UpdateDetails(string? name, long? price)
     {
         if (name is not null)
         {
@@ -68,34 +62,29 @@ public class ShoppingListItem
             Name = name;
         }
 
-        var delta = 0L;
-
         if (price is not null)
         {
             if (price < 0)
                 throw new ArgumentOutOfRangeException(nameof(price), "Price must be non-negative.");
 
-            if (Bought)
-                delta = (Price ?? 0L) - price.Value;
-
             Price = price;
         }
-
-        return delta;
     }
 
     public void SetOrder(int order) => Order = order;
 
-    public void LinkFinanceTransaction(FinanceTransactionId transactionId) => FinanceTransactionId = transactionId;
+    public void LinkAccountTransaction(AccountTransactionId transactionId)
+    {
+        AccountTransactionId = transactionId;
+    }
 
-    public void RemoveFinanceTransaction() => FinanceTransactionId = null;
+    public void RemoveAccountTransaction() => AccountTransactionId = null;
 
-    public FinanceTransactionId? ChangeBoughtStatus(bool bought)
+    public void ChangeBoughtStatus(bool bought)
     {
         if (Bought == bought)
-            return null;
+            return;
 
         Bought = bought;
-        return FinanceTransactionId;
     }
 }

@@ -13,11 +13,7 @@ public class TimeEntry
 
     private TimeEntry() { }
 
-    public static TimeEntry Create(
-        BacklogTaskId backlogTaskId,
-        UserId userId,
-        int minutes,
-        string? description)
+    public static TimeEntry Create(BacklogTaskId backlogTaskId, UserId userId, int minutes, string? description)
     {
         if (minutes <= 0)
             throw new ArgumentOutOfRangeException(nameof(minutes), "Minutes must be positive.");

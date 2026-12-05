@@ -1,3 +1,4 @@
+using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
@@ -7,7 +8,7 @@ using Orbita.Domain.ValueObjects;
 
 namespace Orbita.Application.Services;
 
-public class ColumnService(IColumnRepository repository, ITeamProvider teamProvider) : IColumnService
+public class ColumnService(IColumnRepository repository, ITeamProvider teamProvider, IUnitOfWork unitOfWork) : IColumnService
 {
     public async Task<Result<Column>> CreateAsync(Guid userId, string title, CancellationToken ct = default)
     {
@@ -24,6 +25,7 @@ public class ColumnService(IColumnRepository repository, ITeamProvider teamProvi
             creatorId: new UserId(userId));
 
         var created = await repository.CreateAsync(column, ct);
+        await unitOfWork.SaveChangesAsync(ct);
 
         return Result<Column>.Ok(created);
     }

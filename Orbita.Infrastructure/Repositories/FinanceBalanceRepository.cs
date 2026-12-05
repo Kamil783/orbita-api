@@ -1,54 +1,36 @@
 using Microsoft.EntityFrameworkCore;
 using Orbita.Application.Abstractions.Repositories;
+using Orbita.Application.Abstractions.Services;
+using Orbita.Application.Helpers;
 using Orbita.Domain.Entities;
-using Orbita.Infrastructure.Extensions;
 using Orbita.Infrastructure.Persistence;
 
 namespace Orbita.Infrastructure.Repositories;
 
-public class FinanceBalanceRepository(OrbitaDbContext db) : IFinanceBalanceRepository
+/// <summary>Read-only budget-account balance. Monthly capital observations are stored separately for all accounts.</summary>
+public class FinanceBalanceRepository(OrbitaDbContext db, IFinanceAccountProvider financeAccounts) : IFinanceBalanceRepository
 {
+    private IQueryable<BalanceRow> Rows() =>
+        from b in db.FinanceBalances.AsNoTracking()
+        join a in db.Accounts on b.CurrentAccountId equals (Guid?)a.Id
+        select new BalanceRow { TeamId = b.TeamId, Balance = a.Balance, UpdatedAt = a.UpdatedAt };
+
     public async Task<FinanceBalance?> GetAsync(Guid teamId, CancellationToken ct = default)
     {
-        var entity = await db.FinanceBalances
-            .FirstOrDefaultAsync(x => x.TeamId == teamId, ct);
-
-        return entity?.ToDomain();
+        var row = await Rows().FirstOrDefaultAsync(x => x.TeamId == teamId, ct);
+        return row is null ? null : Map(row);
     }
-
-    public async Task<List<FinanceBalance>> GetAllAsync(CancellationToken ct = default)
+    public async Task<FinanceBalance> EnsureAsync(Guid teamId, CancellationToken ct = default)
     {
-        var entities = await db.FinanceBalances.ToListAsync(ct);
-        return entities.Select(e => e.ToDomain()).ToList();
+        await financeAccounts.EnsureAsync(teamId, ct);
+        return await GetAsync(teamId, ct) ?? throw new InvalidOperationException("Finance account binding not found.");
     }
-
-    public async Task<FinanceBalance> CreateAsync(FinanceBalance balance, CancellationToken ct = default)
+    private static FinanceBalance Map(BalanceRow row) => FinanceBalance.Restore(new(row.TeamId),
+        BudgetMoney.ToKopecks(row.Balance), row.UpdatedAt);
+    private sealed class BalanceRow
     {
-        var entity = balance.ToEntity();
-        await db.FinanceBalances.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
-        return entity.ToDomain();
-    }
-
-    public async Task<FinanceBalance> UpdateAsync(FinanceBalance balance, CancellationToken ct = default)
-    {
-        var entity = await db.FinanceBalances
-            .FirstOrDefaultAsync(x => x.TeamId == balance.TeamId.Id, ct);
-
-        if (entity is null)
-        {
-            entity = balance.ToEntity();
-            await db.FinanceBalances.AddAsync(entity, ct);
-        }
-        else
-        {
-            entity.Balance = balance.Balance;
-            entity.PreviousMonthBalance = balance.PreviousMonthBalance;
-            entity.LastMonthClosedAt = balance.LastMonthClosedAt;
-            entity.UpdatedAt = balance.UpdatedAt;
-        }
-
-        await db.SaveChangesAsync(ct);
-        return entity.ToDomain();
+        public Guid TeamId { get; set; }
+        public decimal Balance { get; set; }
+        public DateTime UpdatedAt { get; set; }
     }
 }

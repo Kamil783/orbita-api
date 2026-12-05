@@ -1,4 +1,4 @@
-﻿using Orbita.Domain.Enums;
+using Orbita.Domain.Enums;
 using Orbita.Infrastructure.Entities.Mapping;
 
 namespace Orbita.Infrastructure.Entities;
@@ -17,6 +17,9 @@ public class BacklogTaskEntity
     public bool InWeek { get; set; }
     public bool IsCompleted { get; set; }
     public bool IsArchived { get; set; }
+    public bool IsRoutine { get; set; }
+    public Guid? RoutineSourceTaskId { get; set; }
+    public Guid? RoutineSourceWeekId { get; set; }
 
     public DateTime? DueDate { get; set; }
     public int? EstimateMinutes { get; set; }

@@ -20,7 +20,6 @@ public class TeamCapacityRepository(OrbitaDbContext db) : ITeamCapacityRepositor
     {
         var entity = capacity.ToEntity();
         await db.TeamCapacities.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -40,7 +39,6 @@ public class TeamCapacityRepository(OrbitaDbContext db) : ITeamCapacityRepositor
             entity.WeekendHours = capacity.WeekendHours;
         }
 
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 }

@@ -8,66 +8,48 @@ public class ShoppingList
     public UserId CreatorId { get; private set; }
     public TeamId TeamId { get; private set; }
     public string Name { get; private set; }
-    public bool IsFromBalance { get; private set; }
+    /// <summary>Planned source for future purchases. Existing payments retain their actual source.</summary>
+    public AccountId? AccountId { get; private set; }
     public bool Pinned { get; private set; }
     public DateTime CreatedAt { get; private set; }
-    public List<ShoppingListItem> Items { get; private set; } = new();
+    public List<ShoppingListItem> Items { get; private set; } = [];
 
     private ShoppingList() { }
 
-    public static ShoppingList Create(
-        UserId creatorId,
-        TeamId teamId,
-        string name,
-        bool isFromBalance)
+    public static ShoppingList Create(UserId creatorId, TeamId teamId, string name, Account? account)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            throw new ArgumentException("Name is required.", nameof(name));
-
-        return new ShoppingList
+        var list = new ShoppingList
         {
-            Id = new ShoppingListId(Guid.NewGuid()),
-            CreatorId = creatorId,
-            TeamId = teamId,
-            Name = name,
-            IsFromBalance = isFromBalance,
-            Pinned = false,
+            Id = new ShoppingListId(Guid.NewGuid()), CreatorId = creatorId, TeamId = teamId,
             CreatedAt = DateTime.UtcNow,
-            Items = new List<ShoppingListItem>()
         };
+        list.SetName(name);
+        list.SetAccount(account);
+        return list;
     }
 
     public void SetName(string name)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Name is required.", nameof(name));
-        Name = name;
+        if (name.Trim().Length > 200)
+            throw new ArgumentException("Name must not exceed 200 characters.", nameof(name));
+        Name = name.Trim();
     }
 
     public void SetPinned(bool pinned) => Pinned = pinned;
 
-    public void SetIsFromBalance(bool isFromBalance) => IsFromBalance = isFromBalance;
-
-    public static ShoppingList Restore(
-        ShoppingListId id,
-        UserId creatorId,
-        TeamId teamId,
-        string name,
-        bool isFromBalance,
-        bool pinned,
-        DateTime createdAt,
-        List<ShoppingListItem> items)
+    public void SetAccount(Account? account)
     {
-        return new ShoppingList
-        {
-            Id = id,
-            CreatorId = creatorId,
-            TeamId = teamId,
-            Name = name,
-            IsFromBalance = isFromBalance,
-            Pinned = pinned,
-            CreatedAt = createdAt,
-            Items = items
-        };
+        if (account is not null && (account.TeamId != TeamId || account.IsArchived || account.CurrencyCode != "RUB"))
+            throw new ArgumentException("Shopping lists require an active RUB account of their team.", nameof(account));
+        AccountId = account?.Id;
     }
+
+    public static ShoppingList Restore(ShoppingListId id, UserId creatorId, TeamId teamId, string name,
+        bool pinned, DateTime createdAt, List<ShoppingListItem> items, AccountId? accountId = null) => new()
+    {
+        Id = id, CreatorId = creatorId, TeamId = teamId, Name = name, Pinned = pinned,
+        CreatedAt = createdAt, Items = items, AccountId = accountId,
+    };
 }

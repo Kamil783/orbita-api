@@ -4,17 +4,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Orbita.Infrastructure.ExternalServices;
 
-/// <summary>Описание поддерживаемой монеты: тикер для нашей БД, ID на CoinGecko, human-readable name.</summary>
-public sealed record CoinDescriptor(string Ticker, string CoinGeckoId, string Name);
-
-/// <summary>Курс крипты к рублю на конкретный момент.</summary>
-public sealed record CryptoRate(string Ticker, string Name, decimal RatePerUnitRub);
-
 public class CoinGeckoRatesClient(HttpClient httpClient, ILogger<CoinGeckoRatesClient> logger)
 {
     /// <summary>
-    /// Поддерживаемые криптовалюты. Добавление новой монеты = вписать строку сюда + (опционально)
-    /// пересоздать запись в БД, иначе она появится автоматически при следующем фетче job'а.
+    /// Поддерживаемые монеты. Новые записи создаются при следующем обновлении курсов.
     /// </summary>
     public static readonly IReadOnlyList<CoinDescriptor> SupportedCoins =
     [

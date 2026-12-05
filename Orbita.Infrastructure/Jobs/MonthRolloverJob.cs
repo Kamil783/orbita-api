@@ -4,33 +4,22 @@ using Orbita.Application.Abstractions.Repositories;
 
 namespace Orbita.Infrastructure.Jobs;
 
-public class MonthRolloverJob(
-    IFinanceBalanceRepository balanceRepository,
+/// <summary>Records the first actual observation in each UTC month, including teams without a finance-budget binding.</summary>
+public class MonthRolloverJob(IAccountBalanceHistoryRepository history, TimeProvider clock,
     ILogger<MonthRolloverJob> logger) : IDailyJob
 {
     public string Name => "MonthRollover";
-
     public async Task ExecuteAsync(CancellationToken ct)
     {
-        var now = DateTime.UtcNow;
-        var currentMonth = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-
-        var balances = await balanceRepository.GetAllAsync(ct);
-
-        foreach (var balance in balances)
+        foreach (var teamId in await history.GetTeamIdsAsync(ct))
         {
-            var needsRollover = balance.LastMonthClosedAt is null
-                || balance.LastMonthClosedAt.Value < currentMonth;
-
-            if (!needsRollover)
-                continue;
-
-            logger.LogInformation(
-                "Rolling over month for team {TeamId}: balance {Balance} -> previousMonthBalance",
-                balance.TeamId.Id, balance.Balance);
-
-            balance.CloseMonth();
-            await balanceRepository.UpdateAsync(balance, ct);
+            try
+            {
+                if (await history.CaptureMonthAsync(teamId, clock.GetUtcNow().UtcDateTime, ct))
+                    logger.LogInformation("Recorded monthly account balance snapshot for team {TeamId}.", teamId);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex) { logger.LogError(ex, "Could not capture balances for team {TeamId}; continuing.", teamId); }
         }
     }
 }

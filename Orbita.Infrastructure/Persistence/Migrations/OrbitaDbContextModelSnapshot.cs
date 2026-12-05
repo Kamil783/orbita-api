@@ -152,6 +152,78 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountBalanceSnapshotEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CapturedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("PeriodStart")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("TotalRub")
+                        .HasColumnType("numeric");
+
+                    b.Property<int>("UnvaluedAccountCount")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeamId", "PeriodStart")
+                        .IsUnique();
+
+                    b.ToTable("AccountBalanceSnapshots");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountBalanceSnapshotItemEntity", b =>
+                {
+                    b.Property<Guid>("SnapshotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Balance")
+                        .HasColumnType("numeric(28,8)");
+
+                    b.Property<decimal?>("BalanceRub")
+                        .HasColumnType("numeric");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<bool>("IncludeInTotal")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("Nominal")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("RateAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("RateToRub")
+                        .HasColumnType("numeric(28,8)");
+
+                    b.HasKey("SnapshotId", "AccountId");
+
+                    b.ToTable("AccountBalanceSnapshotItems");
+                });
+
             modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountEntity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -171,10 +243,29 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<bool>("IncludeInTotal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("IsArchived")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("OpeningBalance")
+                        .HasColumnType("numeric(28,8)");
+
+                    b.Property<Guid?>("OwnerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Scope")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("TeamId")
                         .HasColumnType("uuid");
@@ -186,11 +277,18 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CurrencyCode");
 
+                    b.HasIndex("OwnerUserId");
+
                     b.HasIndex("TeamId");
 
                     b.HasIndex("TeamId", "CurrencyCode");
 
-                    b.ToTable("Accounts");
+                    b.ToTable("Accounts", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Accounts_Archived_ZeroBalance", "NOT \"IsArchived\" OR \"Balance\" = 0");
+
+                            t.HasCheckConstraint("CK_Accounts_Scope_OwnerUserId", "(\"Scope\" = 1 AND \"OwnerUserId\" IS NOT NULL) OR (\"Scope\" = 2 AND \"OwnerUserId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountTransactionEntity", b =>
@@ -198,10 +296,13 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("AccountId")
+                    b.Property<Guid?>("AccountId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(28,8)");
+
+                    b.Property<decimal?>("AmountRub")
                         .HasColumnType("numeric(28,8)");
 
                     b.Property<Guid?>("CategoryId")
@@ -213,23 +314,70 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CreatorId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<bool>("IsRateApproximate")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("OccurredOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("RateAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("RateToRub")
+                        .HasColumnType("numeric(38,18)");
+
                     b.Property<Guid>("TeamId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("TransferGroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L);
 
                     b.HasKey("Id");
 
                     b.HasIndex("AccountId");
 
-                    b.HasIndex("AccountId", "CreatedAt");
+                    b.HasIndex("CurrencyCode");
 
-                    b.HasIndex("TeamId", "CreatedAt");
+                    b.HasIndex("AccountId", "OccurredOn");
 
-                    b.ToTable("AccountTransactions");
+                    b.HasIndex("TeamId", "OccurredOn");
+
+                    b.HasIndex("TransferGroupId", "AccountId")
+                        .IsUnique()
+                        .HasFilter("\"TransferGroupId\" IS NOT NULL");
+
+                    b.HasIndex("TeamId", "CategoryId", "OccurredOn");
+
+                    b.ToTable("AccountTransactions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AccountTransactions_Kind_Amount_AccountId", "(\"Kind\" = 1 AND \"Amount\" < 0) OR (\"Kind\" = 2 AND \"Amount\" > 0) OR (\"Kind\" IN (3, 4) AND \"Amount\" <> 0 AND \"AccountId\" IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_AccountTransactions_TransferGroup", "(\"Kind\" = 3 AND \"TransferGroupId\" IS NOT NULL AND \"TransferGroupId\" <> '00000000-0000-0000-0000-000000000000' AND \"CategoryId\" IS NULL) OR (\"Kind\" <> 3 AND \"TransferGroupId\" IS NULL)");
+
+                            t.HasCheckConstraint("CK_AccountTransactions_Version", "\"Version\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.AppLogEntity", b =>
@@ -342,6 +490,11 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsCompleted")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsRoutine")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<DateTime?>("OverdueNotifiedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -350,6 +503,12 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("ProgressPct")
                         .HasColumnType("integer");
+
+                    b.Property<Guid?>("RoutineSourceTaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RoutineSourceWeekId")
+                        .HasColumnType("uuid");
 
                     b.Property<Guid>("TeamId")
                         .HasColumnType("uuid");
@@ -365,11 +524,18 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("IsArchived");
 
+                    b.HasIndex("RoutineSourceTaskId")
+                        .IsUnique()
+                        .HasFilter("\"RoutineSourceTaskId\" IS NOT NULL");
+
                     b.HasIndex("TeamId");
 
                     b.HasIndex("IsCompleted", "InWeek");
 
-                    b.ToTable("BacklogTasks");
+                    b.ToTable("BacklogTasks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BacklogTasks_RoutineSource", "(\"RoutineSourceTaskId\" IS NULL) = (\"RoutineSourceWeekId\" IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.CalendarEventEntity", b =>
@@ -499,6 +665,21 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.ToTable("Currencies");
                 });
 
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceAccountSourceEntity", b =>
+                {
+                    b.Property<Guid>("AccountId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("AccountId");
+
+                    b.HasIndex("AccountId", "TeamId");
+
+                    b.ToTable("FinanceAccountSources", (string)null);
+                });
+
             modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceBalanceEntity", b =>
                 {
                     b.Property<Guid>("TeamId")
@@ -507,16 +688,15 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<long>("Balance")
                         .HasColumnType("bigint");
 
-                    b.Property<DateTime?>("LastMonthClosedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.Property<long>("PreviousMonthBalance")
-                        .HasColumnType("bigint");
+                    b.Property<Guid?>("CurrentAccountId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("TeamId");
+
+                    b.HasIndex("CurrentAccountId", "TeamId");
 
                     b.ToTable("FinanceBalances");
                 });
@@ -565,43 +745,40 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.ToTable("FinanceCategories");
                 });
 
-            modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceTransactionEntity", b =>
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.IdempotentRequestEntity", b =>
                 {
-                    b.Property<Guid>("Id")
+                    b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
-                    b.Property<long>("Amount")
-                        .HasColumnType("bigint");
+                    b.Property<string>("Operation")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
 
-                    b.Property<Guid?>("CategoryId")
-                        .HasColumnType("uuid");
+                    b.Property<string>("Key")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Body")
+                        .HasColumnType("text");
 
                     b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
 
-                    b.Property<Guid>("CreatorId")
-                        .HasColumnType("uuid");
-
-                    b.Property<bool>("IsFromBalance")
-                        .HasColumnType("boolean");
-
-                    b.Property<Guid>("TeamId")
-                        .HasColumnType("uuid");
-
-                    b.Property<string>("Title")
+                    b.Property<string>("PayloadHash")
                         .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
-                    b.HasKey("Id");
+                    b.Property<int?>("StatusCode")
+                        .HasColumnType("integer");
 
-                    b.HasIndex("CategoryId");
+                    b.HasKey("UserId", "Operation", "Key");
 
-                    b.HasIndex("TeamId");
+                    b.HasIndex("CreatedAt");
 
-                    b.HasIndex("TeamId", "CreatedAt");
-
-                    b.ToTable("FinanceTransactions");
+                    b.ToTable("IdempotentRequests", (string)null);
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.Mapping.BacklogTaskAssigneeEntity", b =>
@@ -911,6 +1088,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("CreatorId")
                         .HasColumnType("uuid");
 
@@ -930,7 +1110,13 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AccountId")
+                        .IsUnique()
+                        .HasFilter("\"AccountId\" IS NOT NULL");
+
                     b.HasIndex("TeamId");
+
+                    b.HasIndex("AccountId", "TeamId");
 
                     b.ToTable("SavingsGoals");
                 });
@@ -940,14 +1126,14 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("CreatorId")
                         .HasColumnType("uuid");
-
-                    b.Property<bool>("IsFromBalance")
-                        .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -964,6 +1150,8 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TeamId");
 
+                    b.HasIndex("AccountId", "TeamId");
+
                     b.ToTable("ShoppingLists");
                 });
 
@@ -972,11 +1160,11 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AccountTransactionId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("Bought")
                         .HasColumnType("boolean");
-
-                    b.Property<Guid?>("FinanceTransactionId")
-                        .HasColumnType("uuid");
 
                     b.Property<Guid>("ListId")
                         .HasColumnType("uuid");
@@ -994,7 +1182,7 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("FinanceTransactionId")
+                    b.HasIndex("AccountTransactionId")
                         .IsUnique();
 
                     b.HasIndex("ListId", "Order");
@@ -1042,6 +1230,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("FinanceAccountId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1052,7 +1243,13 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("FinanceAccountId")
+                        .IsUnique()
+                        .HasFilter("\"FinanceAccountId\" IS NOT NULL");
+
                     b.HasIndex("Id");
+
+                    b.HasIndex("FinanceAccountId", "Id");
 
                     b.ToTable("Teams");
                 });
@@ -1134,6 +1331,10 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("BacklogId")
+                        .IsUnique()
+                        .HasFilter("\"BacklogId\" IS NOT NULL");
+
                     b.HasIndex("ColumnId");
 
                     b.HasIndex("DeadlineUtc");
@@ -1159,6 +1360,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("text");
+
+                    b.Property<Guid?>("DefaultAccountId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Email")
                         .HasMaxLength(256)
@@ -1214,7 +1418,12 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TeamId");
 
-                    b.ToTable("AspNetUsers", (string)null);
+                    b.HasIndex("DefaultAccountId", "TeamId");
+
+                    b.ToTable("AspNetUsers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Users_DefaultAccount_Team", "\"DefaultAccountId\" IS NULL OR \"TeamId\" IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.UserProfileEntity", b =>
@@ -1256,6 +1465,9 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("EndDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("HasTaskSnapshot")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean");
 
@@ -1267,11 +1479,31 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TeamId");
+                    b.HasIndex("TeamId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_Weeks_OneCurrentPerTeam")
+                        .HasFilter("NOT \"IsArchived\"");
 
                     b.HasIndex("TeamId", "IsArchived");
 
                     b.ToTable("Weeks");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.WeekTaskSnapshotEntity", b =>
+                {
+                    b.Property<Guid>("WeekId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BacklogTaskId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Data")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("WeekId", "BacklogTaskId");
+
+                    b.ToTable("WeekTaskSnapshots");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
@@ -1325,6 +1557,24 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountBalanceSnapshotEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.TeamEntity", null)
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountBalanceSnapshotItemEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountBalanceSnapshotEntity", null)
+                        .WithMany("Items")
+                        .HasForeignKey("SnapshotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountEntity", b =>
                 {
                     b.HasOne("Orbita.Infrastructure.Entities.CurrencyEntity", "Currency")
@@ -1332,6 +1582,11 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CurrencyCode")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Orbita.Infrastructure.Entities.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Currency");
                 });
@@ -1341,7 +1596,12 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", "Account")
                         .WithMany()
                         .HasForeignKey("AccountId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Orbita.Infrastructure.Entities.CurrencyEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CurrencyCode")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Account");
@@ -1357,14 +1617,32 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Navigation("Task");
                 });
 
-            modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceTransactionEntity", b =>
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceAccountSourceEntity", b =>
                 {
-                    b.HasOne("Orbita.Infrastructure.Entities.FinanceCategoryEntity", "Category")
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", null)
                         .WithMany()
-                        .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .HasForeignKey("AccountId", "TeamId")
+                        .HasPrincipalKey("Id", "TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
 
-                    b.Navigation("Category");
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceBalanceEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CurrentAccountId", "TeamId")
+                        .HasPrincipalKey("Id", "TeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.IdempotentRequestEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.Mapping.BacklogTaskAssigneeEntity", b =>
@@ -1435,11 +1713,31 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.SavingsGoalEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", "Account")
+                        .WithMany()
+                        .HasForeignKey("AccountId", "TeamId")
+                        .HasPrincipalKey("Id", "TeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Account");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.ShoppingListEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("AccountId", "TeamId")
+                        .HasPrincipalKey("Id", "TeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Orbita.Infrastructure.Entities.ShoppingListItemEntity", b =>
                 {
-                    b.HasOne("Orbita.Infrastructure.Entities.FinanceTransactionEntity", "FinanceTransaction")
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountTransactionEntity", "AccountTransaction")
                         .WithOne()
-                        .HasForeignKey("Orbita.Infrastructure.Entities.ShoppingListItemEntity", "FinanceTransactionId")
+                        .HasForeignKey("Orbita.Infrastructure.Entities.ShoppingListItemEntity", "AccountTransactionId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Orbita.Infrastructure.Entities.ShoppingListEntity", "List")
@@ -1448,9 +1746,18 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.Navigation("FinanceTransaction");
+                    b.Navigation("AccountTransaction");
 
                     b.Navigation("List");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.TeamEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("FinanceAccountId", "Id")
+                        .HasPrincipalKey("Id", "TeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.TimeEntryEntity", b =>
@@ -1481,6 +1788,12 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .WithMany("TeamMembers")
                         .HasForeignKey("TeamId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Orbita.Infrastructure.Entities.AccountEntity", null)
+                        .WithMany()
+                        .HasForeignKey("DefaultAccountId", "TeamId")
+                        .HasPrincipalKey("Id", "TeamId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.UserProfileEntity", b =>
@@ -1492,6 +1805,20 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.WeekTaskSnapshotEntity", b =>
+                {
+                    b.HasOne("Orbita.Infrastructure.Entities.WeekEntity", null)
+                        .WithMany()
+                        .HasForeignKey("WeekId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Orbita.Infrastructure.Entities.AccountBalanceSnapshotEntity", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.BacklogTaskEntity", b =>

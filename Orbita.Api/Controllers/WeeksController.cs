@@ -62,13 +62,14 @@ public class WeeksController(IWeekService weekService) : AuthorizedControllerBas
         var archives = res.Value!.Select(entry => new WeekArchiveResponse
         {
             Id = entry.Week.Id.Id.ToString(),
+            IsSnapshot = entry.Week.HasTaskSnapshot,
             Label = BacklogTaskPresentationHelper.GetWeekLabel(entry.Week.StartDate, entry.Week.EndDate),
             StartDate = entry.Week.StartDate.ToString("yyyy-MM-dd"),
             EndDate = entry.Week.EndDate.ToString("yyyy-MM-dd"),
             Tasks = entry.Tasks.Select(t =>
             {
                 var weeks = new[] { BacklogTaskPresentationHelper.GetWeekLabel(entry.Week.StartDate, entry.Week.EndDate) };
-                return t.ToResponse(now, weeks);
+                return t.ToResponse(now, weeks, historical: true);
             }).ToList()
         }).ToList();
 

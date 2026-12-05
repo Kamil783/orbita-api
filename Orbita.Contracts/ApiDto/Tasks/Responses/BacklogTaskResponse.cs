@@ -1,4 +1,4 @@
-﻿namespace Orbita.Contracts.ApiDto.Tasks.Responses;
+namespace Orbita.Contracts.ApiDto.Tasks.Responses;
 
 public sealed class BacklogTaskResponse
 {
@@ -10,6 +10,9 @@ public sealed class BacklogTaskResponse
     public string? DueDisplayText { get; init; }
     public int? EstimateMinutes { get; init; }
     public string? EstimateDisplayText { get; init; }
+    public bool IsRoutine { get; init; }
+    public string? RoutineSourceTaskId { get; init; }
+    public string? RoutineSourceWeekId { get; init; }
     public bool IsCompleted { get; init; }
     public bool InWeek { get; init; }
     public int? ProgressPct { get; init; }

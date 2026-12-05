@@ -3,20 +3,26 @@ using Orbita.Domain.Enums;
 namespace Orbita.Domain.Entities;
 
 /// <summary>
-/// Валюта. Code (ISO 4217 или произвольный тикер для крипты) — первичный ключ.
+/// Валюта. Code (ISO 4217 или произвольный тикер для крипты) - первичный ключ.
 /// Хранит самый свежий курс к рублю, чтобы не плодить отдельную таблицу истории
-/// (если позже понадобится — добавим CurrencyRateHistory отдельно).
+/// (если позже понадобится - добавим CurrencyRateHistory отдельно).
 /// </summary>
 public class Currency
 {
-    /// <summary>ISO 4217 (USD, EUR) или тикер крипты (BTC, USDT). 1..10 символов.</summary>
+    /// <summary>
+    /// ISO 4217 (USD, EUR) или тикер крипты (BTC, USDT). 1..10 символов.
+    /// </summary>
     public string Code { get; private set; } = default!;
     public string Name { get; private set; } = default!;
-    /// <summary>ISO numeric code, если применимо (CBR его отдаёт). Для крипты — null.</summary>
+    /// <summary>
+    /// ISO numeric code, если применимо (CBR его отдаёт). Для крипты - null.
+    /// </summary>
     public int? NumCode { get; private set; }
     public CurrencyKind Kind { get; private set; }
 
-    /// <summary>Курс «<see cref="Nominal"/> единиц этой валюты = RateToRub рублей». Для RUB — 1.</summary>
+    /// <summary>
+    /// Курс «<see cref="Nominal"/> единиц этой валюты = RateToRub рублей». Для RUB - 1.
+    /// </summary>
     public decimal? RateToRub { get; private set; }
     public int Nominal { get; private set; }
     public DateTime? RateFetchedAt { get; private set; }
@@ -76,7 +82,9 @@ public class Currency
         Kind = kind;
     }
 
-    /// <summary>Пересчитывает баланс в этой валюте в рубли. Возвращает null, если курс не известен.</summary>
+    /// <summary>
+    /// Пересчитывает баланс в этой валюте в рубли. Возвращает null, если курс не известен.
+    /// </summary>
     public decimal? ConvertToRub(decimal balance)
     {
         if (Code == "RUB") return balance;

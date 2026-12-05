@@ -11,18 +11,28 @@ public class PlannedPurchase
     public string Title { get; private set; }
     public DateOnly Date { get; private set; }
 
-    /// <summary>Тип операции: расход или поступление.</summary>
+    /// <summary>
+    /// Тип операции: расход или поступление.
+    /// </summary>
     public PlannedPurchaseDirection Direction { get; private set; }
 
-    /// <summary>Планируемая сумма (в копейках), всегда положительная. Знак определяется <see cref="Direction"/>.</summary>
+    /// <summary>
+    /// Планируемая сумма (в копейках), всегда положительная. Знак определяется <see cref="Direction"/>.
+    /// </summary>
     public long Amount { get; private set; }
 
-    /// <summary>Фактическая сумма (в копейках), если уже известна. Всегда положительная, если задана.</summary>
+    /// <summary>
+    /// Фактическая сумма (в копейках), если уже известна. Всегда положительная, если задана.
+    /// </summary>
     public long? ActualAmount { get; private set; }
 
-    /// <summary>Тип исполнителя. null — не назначен.</summary>
+    /// <summary>
+    /// Тип исполнителя. null - не назначен.
+    /// </summary>
     public PlannedPurchaseAssigneeKind? AssigneeKind { get; private set; }
-    /// <summary>Конкретный пользователь-исполнитель. Имеет смысл только при <see cref="AssigneeKind"/> = User.</summary>
+    /// <summary>
+    /// Конкретный пользователь-исполнитель. Имеет смысл только при <see cref="AssigneeKind"/> = User.
+    /// </summary>
     public UserId? AssigneeUserId { get; private set; }
 
     public FinanceCategoryId? CategoryId { get; private set; }
@@ -110,11 +120,8 @@ public class PlannedPurchase
     }
 
     /// <summary>
-    /// PATCH-семантика:
-    ///   * Не-nullable поля (<paramref name="title"/>, <paramref name="date"/>, <paramref name="direction"/>,
-    ///     <paramref name="amount"/>, <paramref name="status"/>): null = не трогать.
-    ///   * Nullable поля (<paramref name="actualAmount"/>, assignee, <paramref name="categoryId"/>,
-    ///     <paramref name="note"/>): значение из вызова всегда записывается — null означает «снять».
+    /// Для title, date, direction, amount и status null сохраняет прежнее значение.
+    /// Для actualAmount, assignee, categoryId и note null снимает значение.
     /// </summary>
     public void Update(
         string? title,

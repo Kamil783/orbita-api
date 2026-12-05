@@ -6,4 +6,5 @@ public sealed class SavingsGoalResponse
     public string Name { get; init; } = default!;
     public long Target { get; init; }
     public long Current { get; init; }
+    public string? AccountId { get; init; }
 }

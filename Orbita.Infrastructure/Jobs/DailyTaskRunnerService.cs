@@ -5,9 +5,7 @@ using Orbita.Application.Abstractions.Jobs;
 
 namespace Orbita.Infrastructure.Jobs;
 
-public class DailyTaskRunnerService(
-    IServiceScopeFactory scopeFactory,
-    ILogger<DailyTaskRunnerService> logger) : BackgroundService
+public class DailyTaskRunnerService(IServiceScopeFactory scopeFactory, ILogger<DailyTaskRunnerService> logger) : BackgroundService
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(1);
 
@@ -19,11 +17,18 @@ public class DailyTaskRunnerService(
         {
             try
             {
-                using var scope = scopeFactory.CreateScope();
-                var jobs = scope.ServiceProvider.GetServices<IDailyJob>();
+                int jobCount;
+                await using (var discoveryScope = scopeFactory.CreateAsyncScope())
+                    jobCount = discoveryScope.ServiceProvider.GetServices<IDailyJob>().Count();
 
-                foreach (var job in jobs)
+                // Отдельный scope на каждую джобу: иначе они делят DbContext и UnitOfWork,
+                // и незакрытая транзакция или разросшийся трекер одной ломают следующие.
+                // Порядок GetServices повторяет порядок регистрации, поэтому индекс стабилен.
+                for (var i = 0; i < jobCount; i++)
                 {
+                    await using var jobScope = scopeFactory.CreateAsyncScope();
+                    var job = jobScope.ServiceProvider.GetServices<IDailyJob>().ElementAt(i);
+
                     try
                     {
                         await job.ExecuteAsync(stoppingToken);

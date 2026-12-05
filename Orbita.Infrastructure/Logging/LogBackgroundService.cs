@@ -13,10 +13,7 @@ public class LogBackgroundService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<LogBackgroundService> _logger;
 
-    public LogBackgroundService(
-        Channel<AppLogEntity> channel,
-        IServiceScopeFactory scopeFactory,
-        ILogger<LogBackgroundService> logger)
+    public LogBackgroundService(Channel<AppLogEntity> channel, IServiceScopeFactory scopeFactory, ILogger<LogBackgroundService> logger)
     {
         _channel = channel;
         _scopeFactory = scopeFactory;

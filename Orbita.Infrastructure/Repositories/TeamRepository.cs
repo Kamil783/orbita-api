@@ -9,6 +9,18 @@ namespace Orbita.Infrastructure.Repositories;
 
 public class TeamRepository(OrbitaDbContext db) : ITeamRepository
 {
+    public async Task<IReadOnlyCollection<Guid>> GetMemberIdsAsync(Guid teamId, CancellationToken ct = default)
+        => await db.Users.AsNoTracking().Where(x => x.TeamId == teamId).Select(x => x.Id).ToListAsync(ct);
+
+    public async Task<bool> AreMembersAsync(Guid teamId, IReadOnlyCollection<Guid> userIds, CancellationToken ct = default)
+    {
+        var distinct = userIds.Distinct().ToArray();
+        return await db.Users.CountAsync(x => x.TeamId == teamId && distinct.Contains(x.Id), ct) == distinct.Length;
+    }
+
+    public Task<Guid?> GetFinanceAccountIdAsync(Guid teamId, CancellationToken ct = default)
+        => db.Teams.Where(x => x.Id == teamId).Select(x => x.FinanceAccountId).FirstOrDefaultAsync(ct);
+
     public async Task<Team?> GetAsync(Guid teamId, CancellationToken ct = default)
     {
         var entity = await db.Teams
@@ -26,7 +38,8 @@ public class TeamRepository(OrbitaDbContext db) : ITeamRepository
             AvatarData = m.UserProfile.AvatarData,
         });
 
-        return Team.Restore(entity.Id, entity.Name, entity.CreatedAt, entity.UpdatedAt ?? entity.CreatedAt, members);
+        return Team.Restore(entity.Id, entity.Name, entity.CreatedAt, entity.UpdatedAt ?? entity.CreatedAt, members,
+            entity.FinanceAccountId.HasValue ? new AccountId(entity.FinanceAccountId.Value) : null);
     }
 
     public async Task<Team> CreateAsync(Team team, CancellationToken ct = default)
@@ -35,12 +48,12 @@ public class TeamRepository(OrbitaDbContext db) : ITeamRepository
         {
             Id = team.Id.Id,
             Name = team.Name,
+            FinanceAccountId = team.FinanceAccountId?.Id,
             CreatedAt = team.CreatedAt,
             UpdatedAt = team.UpdatedAt
         };
 
         await db.Teams.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
 
         return team;
     }
@@ -57,7 +70,6 @@ public class TeamRepository(OrbitaDbContext db) : ITeamRepository
         if (user is not null)
         {
             user.TeamId = teamId;
-            await db.SaveChangesAsync(ct);
         }
     }
 
@@ -76,7 +88,8 @@ public class TeamRepository(OrbitaDbContext db) : ITeamRepository
                 Name = m.UserProfile!.Name,
                 AvatarData = m.UserProfile.AvatarData,
             });
-            return Team.Restore(entity.Id, entity.Name, entity.CreatedAt, entity.UpdatedAt ?? entity.CreatedAt, members);
+            return Team.Restore(entity.Id, entity.Name, entity.CreatedAt, entity.UpdatedAt ?? entity.CreatedAt, members,
+                entity.FinanceAccountId.HasValue ? new AccountId(entity.FinanceAccountId.Value) : null);
         }).ToList();
 
         return result;

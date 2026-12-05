@@ -9,10 +9,7 @@ using Orbita.Contracts.ApiDto.Tasks.Responses;
 namespace Orbita.Api.Controllers;
 
 [Route("api/[controller]")]
-public class TasksController(
-    ITodoItemService service,
-    IWeekService weekService,
-    IRecurringTaskService recurringTaskService) : AuthorizedControllerBase
+public class TasksController(ITodoItemService service, IWeekService weekService, IRecurringTaskService recurringTaskService) : AuthorizedControllerBase
 {
     [HttpGet("weekly")]
     public async Task<IActionResult> GetWeeklyTasks(CancellationToken ct)
@@ -48,7 +45,7 @@ public class TasksController(
             request.ToColumnId,
             request.FromIndex,
             request.ToIndex,
-            ct);
+            ct, request.BeforeTaskId, request.AfterTaskId);
 
         return res.ToActionResult(HttpContext);
     }
@@ -89,8 +86,7 @@ public class TasksController(
     }
 
     [HttpPost("recurring")]
-    public async Task<IActionResult> CreateRecurringTask(
-        [FromBody] CreateRecurringTaskRequest request, CancellationToken ct)
+    public async Task<IActionResult> CreateRecurringTask([FromBody] CreateRecurringTaskRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();
@@ -104,8 +100,7 @@ public class TasksController(
     }
 
     [HttpPatch("recurring/{id:guid}")]
-    public async Task<IActionResult> UpdateRecurringTask(
-        Guid id, [FromBody] UpdateRecurringTaskRequest request, CancellationToken ct)
+    public async Task<IActionResult> UpdateRecurringTask(Guid id, [FromBody] UpdateRecurringTaskRequest request, CancellationToken ct)
     {
         if (!TryGetUserId(out var userId))
             return Unauthorized();

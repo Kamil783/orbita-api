@@ -1,4 +1,4 @@
-﻿using Orbita.Application.Commands.BacklogTasks;
+using Orbita.Application.Commands.BacklogTasks;
 using Orbita.Application.Helpers;
 using Orbita.Contracts.ApiDto.Tasks.Requests;
 using Orbita.Contracts.ApiDto.Tasks.Responses;
@@ -20,6 +20,7 @@ public static class BacklogTaskExtensions
             EstimateMinutes = request.EstimateMinutes,
             AssigneeIds = request.Assignee,
             Description = request.Description,
+            IsRoutine = request.IsRoutine,
             ProgressPct = request.ProgressPct
         };
     }
@@ -34,11 +35,12 @@ public static class BacklogTaskExtensions
             DueDate = request.DueDate,
             EstimateMinutes = request.EstimateMinutes,
             AssigneeIds = request.AssigneeIds,
+            IsRoutine = request.IsRoutine,
             ProgressPct = request.ProgressPct
         };
     }
 
-    public static BacklogTaskResponse ToResponse(this BacklogTask task, DateTime now, string[]? weekLabels = null)
+    public static BacklogTaskResponse ToResponse(this BacklogTask task, DateTime now, string[]? weekLabels = null, bool historical = false)
     {
         return new BacklogTaskResponse
         {
@@ -47,9 +49,12 @@ public static class BacklogTaskExtensions
             Description = string.IsNullOrWhiteSpace(task.Description) ? null : task.Description,
             Priority = MapPriority(task.Priority),
             DueDate = task.DueDate?.ToString("yyyy-MM-dd"),
-            DueDisplayText = BacklogTaskPresentationHelper.GetDueDisplayText(task.DueDate, now),
+            DueDisplayText = historical ? task.DueDate?.ToString("dd.MM.yyyy") : BacklogTaskPresentationHelper.GetDueDisplayText(task.DueDate, now),
             EstimateMinutes = task.EstimateMinutes,
             EstimateDisplayText = BacklogTaskPresentationHelper.GetEstimateDisplayText(task.EstimateMinutes),
+            IsRoutine = task.IsRoutine,
+            RoutineSourceTaskId = task.RoutineSourceTaskId?.Id.ToString(),
+            RoutineSourceWeekId = task.RoutineSourceWeekId?.Id.ToString(),
             IsCompleted = task.IsCompleted,
             InWeek = task.InWeek,
             ProgressPct = task.ProgressPct,

@@ -9,6 +9,13 @@ public class BacklogTaskEntityConfiguration : IEntityTypeConfiguration<BacklogTa
     public void Configure(EntityTypeBuilder<BacklogTaskEntity> b)
     {
         b.HasKey(x => x.Id);
+        b.Property(x => x.IsRoutine).IsRequired().HasDefaultValue(false);
+        b.HasIndex(x => x.RoutineSourceTaskId).IsUnique().HasFilter("\"RoutineSourceTaskId\" IS NOT NULL");
+        b.ToTable("BacklogTasks", table => table.HasCheckConstraint("CK_BacklogTasks_RoutineSource",
+            "(\"RoutineSourceTaskId\" IS NULL) = (\"RoutineSourceWeekId\" IS NULL)"));
+        // Audit IDs deliberately have no live-row FK: deleting old work must not erase a successor's provenance.
+        b.Property(x => x.RoutineSourceTaskId).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
+        b.Property(x => x.RoutineSourceWeekId).Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
 
         b.Property(x => x.Id)
             .ValueGeneratedNever();

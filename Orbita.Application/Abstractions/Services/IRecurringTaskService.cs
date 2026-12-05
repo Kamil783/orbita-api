@@ -7,12 +7,7 @@ public interface IRecurringTaskService
 {
     Task<Result<List<RecurringTask>>> GetAsync(Guid userId, CancellationToken ct = default);
 
-    Task<Result<RecurringTask>> CreateAsync(
-        Guid userId,
-        string title,
-        string? description,
-        int dayOfMonth,
-        CancellationToken ct = default);
+    Task<Result<RecurringTask>> CreateAsync(Guid userId, string title, string? description, int dayOfMonth, CancellationToken ct = default);
 
     Task<Result<RecurringTask>> UpdateAsync(
         Guid userId,

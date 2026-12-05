@@ -10,6 +10,7 @@ public class WeekEntity
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     public bool IsArchived { get; set; }
+    public bool HasTaskSnapshot { get; set; }
     public DateTime CreatedAt { get; set; }
 
     public ICollection<BacklogTaskWeekEntity> BacklogTaskWeeks { get; set; } = [];

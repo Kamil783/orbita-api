@@ -48,6 +48,7 @@ public class TodoItemEntityConfiguration : IEntityTypeConfiguration<TodoItemEnti
 
         b.HasIndex(x => x.ColumnId);
         b.HasIndex(x => x.TeamId);
+        b.HasIndex(x => x.BacklogId).IsUnique().HasFilter("\"BacklogId\" IS NOT NULL");
         b.HasIndex(x => x.TaskStatus);
         b.HasIndex(x => x.DeadlineUtc);
 

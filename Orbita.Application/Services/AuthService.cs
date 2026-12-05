@@ -15,6 +15,7 @@ public class AuthService(
     IIdentityAuthGateway gateway,
     IJwtTokenGenerator jwt,
     IRefreshTokenRepository refreshTokens,
+    IUnitOfWork unitOfWork,
     IOptions<JwtOptions> jwtOptions) : IAuthService
 {
     private readonly JwtOptions _jwtOptions = jwtOptions.Value;
@@ -34,6 +35,7 @@ public class AuthService(
         var expiresAt = DateTime.UtcNow.AddDays(_jwtOptions.RefreshTokenLifetimeDays);
 
         await refreshTokens.AddAsync(refreshToken, user.UserId, expiresAt, ct);
+        await unitOfWork.SaveChangesAsync(ct);
 
         return Result<AuthResponse>.Ok(new AuthResponse
         {
@@ -54,26 +56,29 @@ public class AuthService(
         if (tokenData is null)
             return Result<AuthResponse>.Unauthorized("Invalid or expired refresh token");
 
-
-        var revoked = await refreshTokens.TryRevokeAsync(refreshToken, ct);
-        if (!revoked)
-            return Result<AuthResponse>.Unauthorized("Invalid or expired refresh token");
-
-        var user = await gateway.FindByIdAsync(tokenData.UserId, ct);
-        if (user is null)
-            return Result<AuthResponse>.Unauthorized("Invalid or expired refresh token");
-
-
-        var accessToken = jwt.Generate(user);
-        var newRefreshToken = jwt.GenerateRefreshToken();
-        var expiresAt = DateTime.UtcNow.AddDays(_jwtOptions.RefreshTokenLifetimeDays);
-
-        await refreshTokens.AddAsync(newRefreshToken, user.UserId, expiresAt, ct);
-
-        return Result<AuthResponse>.Ok(new AuthResponse
+        // Ротация в транзакции: старый токен гасится и новый сохраняется вместе,
+        // иначе сбой на втором шаге разлогинил бы пользователя.
+        return await unitOfWork.ExecuteAsync(async token =>
         {
-            AccessToken = accessToken,
-            RefreshToken = newRefreshToken
-        });
+            var revoked = await refreshTokens.TryRevokeAsync(refreshToken, token);
+            if (!revoked)
+                return Result<AuthResponse>.Unauthorized("Invalid or expired refresh token");
+
+            var user = await gateway.FindByIdAsync(tokenData.UserId, token);
+            if (user is null)
+                return Result<AuthResponse>.Unauthorized("Invalid or expired refresh token");
+
+            var accessToken = jwt.Generate(user);
+            var newRefreshToken = jwt.GenerateRefreshToken();
+            var expiresAt = DateTime.UtcNow.AddDays(_jwtOptions.RefreshTokenLifetimeDays);
+
+            await refreshTokens.AddAsync(newRefreshToken, user.UserId, expiresAt, token);
+
+            return Result<AuthResponse>.Ok(new AuthResponse
+            {
+                AccessToken = accessToken,
+                RefreshToken = newRefreshToken
+            });
+        }, ct);
     }
 }

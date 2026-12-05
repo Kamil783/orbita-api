@@ -29,7 +29,6 @@ public class FinanceCategoryRepository(OrbitaDbContext db) : IFinanceCategoryRep
     {
         var entity = category.ToEntity();
         await db.FinanceCategories.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -48,7 +47,6 @@ public class FinanceCategoryRepository(OrbitaDbContext db) : IFinanceCategoryRep
         entity.WeeklyLimit = category.WeeklyLimit;
         entity.MonthlyLimit = category.MonthlyLimit;
 
-        await db.SaveChangesAsync(ct);
 
         return entity.ToDomain();
     }

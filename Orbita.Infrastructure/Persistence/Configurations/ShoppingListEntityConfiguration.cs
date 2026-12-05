@@ -23,9 +23,6 @@ public class ShoppingListEntityConfiguration : IEntityTypeConfiguration<Shopping
             .HasMaxLength(200)
             .IsRequired();
 
-        b.Property(x => x.IsFromBalance)
-            .IsRequired();
-
         b.Property(x => x.Pinned)
             .IsRequired();
 
@@ -37,6 +34,11 @@ public class ShoppingListEntityConfiguration : IEntityTypeConfiguration<Shopping
             .HasForeignKey(x => x.ListId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        b.Property(x => x.AccountId).IsRequired(false);
+        b.HasOne<AccountEntity>().WithMany()
+            .HasForeignKey(x => new { x.AccountId, x.TeamId })
+            .HasPrincipalKey(x => new { x.Id, x.TeamId })
+            .IsRequired(false).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => x.TeamId);
     }
 }

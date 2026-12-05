@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Domain.Entities;
 using Orbita.Infrastructure.Entities;
@@ -15,7 +15,6 @@ public class BacklogTaskRepository(OrbitaDbContext db) : IBacklogTaskRepository
         var entity = task.ToEntity();
 
         await db.BacklogTasks.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
 
         return entity.ToDomain();
     }
@@ -33,27 +32,41 @@ public class BacklogTaskRepository(OrbitaDbContext db) : IBacklogTaskRepository
         }
 
         db.BacklogTasks.Remove(entity);
-        await db.SaveChangesAsync(ct);
 
         return entity.ToDomain();
     }
 
+    /// <remarks>
+    /// Set-based: применяется сразу, SaveChanges от вызывающего не требует.
+    /// </remarks>
     public async Task DeleteBatchAsync(IEnumerable<Guid> id, CancellationToken ct = default)
     {
+        var idList = id.ToList();
+
+        await db.FlushBeforeSetBasedAsync(ct);
+
         await db.BacklogTasks
-            .Where(x => id.Contains(x.Id))
+            .Where(x => idList.Contains(x.Id))
             .ExecuteDeleteAsync(ct);
+
+        db.DetachTracked<BacklogTaskEntity>(x => idList.Contains(x.Id));
     }
 
+    /// <inheritdoc cref="DeleteBatchAsync"/>
     public async Task ArchiveBatchAsync(IEnumerable<Guid> ids, CancellationToken ct = default)
     {
         var idList = ids.ToList();
+
+        await db.FlushBeforeSetBasedAsync(ct);
+
         await db.BacklogTasks
             .Where(x => idList.Contains(x.Id))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(x => x.IsArchived, true)
                 .SetProperty(x => x.InWeek, false),
                 ct);
+
+        db.DetachTracked<BacklogTaskEntity>(x => idList.Contains(x.Id));
     }
 
     public async Task<BacklogTask?> GetAsync(Guid id, CancellationToken ct = default)
@@ -119,7 +132,7 @@ public class BacklogTaskRepository(OrbitaDbContext db) : IBacklogTaskRepository
 
     public async Task<IReadOnlyCollection<BacklogTask>> GetOverdueUnnotifiedAsync(DateTime utcNow, CancellationToken ct = default)
     {
-        var entities = await db.BacklogTasks
+        var entities = await db.BacklogTasks.AsNoTracking()
             .Include(x => x.Assignees)
             .Include(x => x.TimeEntries)
             .Where(x =>
@@ -149,7 +162,6 @@ public class BacklogTaskRepository(OrbitaDbContext db) : IBacklogTaskRepository
 
         MapToExistingEntity(task, entity);
 
-        await db.SaveChangesAsync(ct);
 
         return entity.ToDomain();
     }
@@ -158,7 +170,6 @@ public class BacklogTaskRepository(OrbitaDbContext db) : IBacklogTaskRepository
     {
         var entity = entry.ToEntity();
         await db.TimeEntries.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
         return entity.ToDomain();
     }
 
@@ -171,7 +182,6 @@ public class BacklogTaskRepository(OrbitaDbContext db) : IBacklogTaskRepository
             return false;
 
         db.TimeEntries.Remove(entity);
-        await db.SaveChangesAsync(ct);
         return true;
     }
 
@@ -184,6 +194,7 @@ public class BacklogTaskRepository(OrbitaDbContext db) : IBacklogTaskRepository
         target.InWeek = source.InWeek;
         target.IsCompleted = source.IsCompleted;
         target.IsArchived = source.IsArchived;
+        target.IsRoutine = source.IsRoutine;
         target.DueDate = source.DueDate;
         target.EstimateMinutes = source.EstimateMinutes;
         target.ProgressPct = source.ProgressPct;

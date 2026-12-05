@@ -15,6 +15,8 @@ public static class ServiceCollectionExtensions
         services.AddTransient<ITodoItemService, TodoItemService>();
         services.AddTransient<IWeekService, WeekService>();
         services.AddTransient<IFinanceService, FinanceService>();
+        services.AddTransient<ISavingsGoalFundsService, SavingsGoalFundsService>();
+        services.AddTransient<IShoppingListPaymentService, ShoppingListPaymentService>();
         services.AddTransient<IAdminService, AdminService>();
         services.AddTransient<ITeamService, TeamService>();
         services.AddTransient<ICapacityService, CapacityService>();

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Jobs;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Domain.Entities;
@@ -8,13 +9,12 @@ using Orbita.Infrastructure.ExternalServices;
 namespace Orbita.Infrastructure.Jobs;
 
 /// <summary>
-/// Тянет курсы ЦБ РФ из cbr-xml-daily.ru три раза в сутки (07:00 / 14:00 / 20:00 UTC).
-/// DailyTaskRunnerService запускает все IDailyJob'ы каждый час, поэтому здесь логика
-/// «гейта»: фетчим только если текущий слот ещё не закрыт (LastFetchedAt &lt; slotStart).
+/// Обновляет курсы ЦБ РФ в 07:00, 14:00 и 20:00 UTC, пропуская обработанные слоты.
 /// </summary>
 public class CbrRatesFetchJob(
     CbrRatesClient cbrClient,
     ICurrencyRepository currencyRepository,
+    IUnitOfWork unitOfWork,
     ILogger<CbrRatesFetchJob> logger) : IDailyJob
 {
     private static readonly int[] SlotsUtc = [7, 14, 20];
@@ -59,13 +59,16 @@ public class CbrRatesFetchJob(
         }).ToList();
 
         await currencyRepository.UpsertManyAsync(currencies, ct);
+        await unitOfWork.SaveChangesAsync(ct);
 
         logger.LogInformation(
             "CBR rates updated: {Count} currencies for slot {Slot:O}.", currencies.Count, slotStart);
     }
 
-    /// <summary>Возвращает старт «текущего» слота — последний из 7/14/20 UTC, который &lt;= now.
-    /// Если now &lt; 07:00, берём вчерашний 20:00 слот.</summary>
+    /// <summary>
+    /// Возвращает старт «текущего» слота - последний из 7/14/20 UTC, который &lt;= now.
+    /// Если now &lt; 07:00, берём вчерашний 20:00 слот.
+    /// </summary>
     private static DateTime ResolveCurrentSlotStart(DateTime now)
     {
         var today = now.Date;

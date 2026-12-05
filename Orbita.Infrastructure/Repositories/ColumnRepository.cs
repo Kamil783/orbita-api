@@ -35,7 +35,6 @@ public class ColumnRepository(OrbitaDbContext db) : IColumnRepository
         var entity = column.ToEntity();
 
         await db.Columns.AddAsync(entity, ct);
-        await db.SaveChangesAsync(ct);
 
         return entity.ToDomain();
     }

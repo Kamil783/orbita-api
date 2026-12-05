@@ -9,124 +9,198 @@ using Orbita.Domain.ValueObjects;
 
 namespace Orbita.Application.Services;
 
-public class BacklogTaskService(
-    IBacklogTaskRepository backlogRepository,
-    ITodoItemRepository todoItemRepository,
-    IColumnRepository columnRepository,
-    IWeekRepository weekRepository,
-    ITeamProvider teamProvider,
-    INotificationDispatcher notificationDispatcher,
-    IUnitOfWork unitOfWork) : IBacklogTaskService
+public class BacklogTaskService(IBacklogTaskRepository backlogRepository, ITodoItemRepository todoItemRepository,
+    IColumnRepository columnRepository, IWeekRepository weekRepository, ITeamProvider teamProvider,
+    INotificationDispatcher notificationDispatcher, IUnitOfWork unitOfWork, ITodoItemService board,
+    ITeamRepository teams) : IBacklogTaskService
 {
     public async Task<Result<List<BacklogTask>>> GetAsync(Guid userId, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var tasks = await backlogRepository.GetByTeamAsync(teamId, ct);
-        return Result<List<BacklogTask>>.Ok(tasks.ToList());
-    }
+        => Result<List<BacklogTask>>.Ok((await backlogRepository.GetByTeamAsync(await teamProvider.GetTeamIdAsync(userId, ct), ct)).ToList());
 
     public async Task<Result<BacklogTask>> CreateAsync(Guid currentUserId, CreateBacklogTaskCommand command, CancellationToken ct = default)
     {
-        if (!Enum.TryParse<TodoItemPriority>(command.Priority, true, out var priority))
-            return Result<BacklogTask>.Fail("Invalid priority.");
-
+        if (!Enum.TryParse<TodoItemPriority>(command.Priority, true, out var priority) || !Enum.IsDefined(priority))
+            return Result<BacklogTask>.Fail("Invalid priority.", ErrorType.Validation);
         var teamId = await teamProvider.GetTeamIdAsync(currentUserId, ct);
-
-        var task = BacklogTask.Create(
-            title: command.Title,
-            priority: priority,
-            description: command.Description ?? string.Empty,
-            creatorId: new UserId(currentUserId),
-            teamId: new TeamId(teamId),
-            dueDate: command.DueDate,
-            estimateMinutes: command.EstimateMinutes,
-            progressPct: command.ProgressPct,
-            assignees: command.AssigneeIds.Select(x => new UserId(x)));
-
-        var result = await backlogRepository.CreateAsync(task, ct);
-
-        // Уведомляем всех назначенных, кроме самого инициатора.
-        var newAssignees = command.AssigneeIds
-            .Where(id => id != currentUserId)
-            .Distinct()
-            .ToList();
-
-        await NotifyAssignedAsync(newAssignees, result, ct);
-
-        return Result<BacklogTask>.Ok(result);
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            await todoItemRepository.LockTeamAsync(teamId, token);
+            var assignees = (command.AssigneeIds ?? []).Distinct().ToArray();
+            if (!await teams.AreMembersAsync(teamId, assignees, token))
+                return Result<BacklogTask>.Fail("All assignees must belong to your team.", ErrorType.Validation);
+            BacklogTask task;
+            try
+            {
+                task = BacklogTask.Create(command.Title, priority, command.Description ?? string.Empty, new(currentUserId),
+                    new(teamId), command.DueDate, command.EstimateMinutes, command.ProgressPct, assignees.Select(x => new UserId(x)), isRoutine: command.IsRoutine);
+            }
+            catch (ArgumentException ex) { return Result<BacklogTask>.Fail(ex.Message, ErrorType.Validation); }
+            var created = await backlogRepository.CreateAsync(task, token);
+            await NotifyAssignedAsync(assignees.Where(x => x != currentUserId).ToArray(), created, token);
+            return Result<BacklogTask>.Ok(created);
+        }, ct);
     }
 
     public async Task<Result<BacklogTask>> UpdateAsync(Guid userId, Guid backlogTaskId, UpdateBacklogTaskCommand command, CancellationToken ct = default)
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var backlogTask = await backlogRepository.GetAsync(backlogTaskId, ct);
-        if (backlogTask is null)
-            return Result<BacklogTask>.NotFound("Backlog task not found.");
-
-        if (backlogTask.TeamId.Id != teamId)
-            return Result<BacklogTask>.Forbidden("Access denied.");
-
-        if (command.Title is not null)
-            backlogTask.SetTitle(command.Title);
-
-        if (command.Description is not null)
-            backlogTask.SetDescription(command.Description);
-
-        if (command.Priority is not null)
+        return await unitOfWork.ExecuteAsync(async token =>
         {
-            if (!Enum.TryParse<TodoItemPriority>(command.Priority, true, out var priority))
-                return Result<BacklogTask>.Fail("Invalid priority.");
-
-            backlogTask.SetPriority(priority);
-        }
-
-        if (command.DueDate.HasValue)
-            backlogTask.SetDueDate(command.DueDate);
-
-        if (command.EstimateMinutes.HasValue)
-            backlogTask.SetEstimateMinutes(command.EstimateMinutes);
-
-        if (command.ProgressPct.HasValue)
-            backlogTask.SetProgressPct(command.ProgressPct);
-
-        // Запоминаем старых ассайни до изменения, чтобы посчитать дельту для уведомлений.
-        var previousAssignees = backlogTask.Assignees.Select(a => a.Id).ToHashSet();
-
-        List<Guid> newlyAssigned = [];
-        if (command.AssigneeIds is not null)
-        {
-            var nextAssignees = command.AssigneeIds.Distinct().ToList();
-            backlogTask.SetAssignees(nextAssignees.Select(x => new UserId(x)));
-
-            newlyAssigned = nextAssignees
-                .Where(id => !previousAssignees.Contains(id) && id != userId)
-                .ToList();
-        }
-
-        await unitOfWork.BeginTransactionAsync(ct);
-        try
-        {
-            var todoItem = await todoItemRepository.GetByBacklogIdAsync(backlogTask.Id.Id, ct);
-
-            if (todoItem is not null)
+            await todoItemRepository.LockTeamAsync(teamId, token);
+            var task = await backlogRepository.GetAsync(backlogTaskId, token);
+            if (task is null) return Result<BacklogTask>.NotFound("Backlog task not found.");
+            if (task.TeamId.Id != teamId) return Result<BacklogTask>.Forbidden("Access denied.");
+            if (task.IsArchived) return Result<BacklogTask>.Conflict("An archived task cannot be edited.");
+            if (command.Priority is not null && (!Enum.TryParse<TodoItemPriority>(command.Priority, true, out var value) || !Enum.IsDefined(value)))
+                return Result<BacklogTask>.Fail("Invalid priority.", ErrorType.Validation);
+            var previous = task.Assignees.Select(x => x.Id).ToHashSet();
+            if (command.AssigneeIds is not null && !await teams.AreMembersAsync(teamId, command.AssigneeIds, token))
+                return Result<BacklogTask>.Fail("All assignees must belong to your team.", ErrorType.Validation);
+            try
             {
-                todoItem.SyncFromBacklog(backlogTask);
-                await todoItemRepository.UpdateAsync(todoItem, ct);
+                if (command.Title is not null) task.SetTitle(command.Title);
+                if (command.Description is not null) task.SetDescription(command.Description);
+                if (command.Priority is not null) task.SetPriority(Enum.Parse<TodoItemPriority>(command.Priority, true));
+                if (command.DueDate.HasValue) task.SetDueDate(command.DueDate);
+                if (command.EstimateMinutes.HasValue) task.SetEstimateMinutes(command.EstimateMinutes);
+                if (command.IsRoutine.HasValue) task.SetIsRoutine(command.IsRoutine.Value);
+                if (command.ProgressPct.HasValue) task.SetProgressPct(command.ProgressPct);
+                if (command.AssigneeIds is not null) task.SetAssignees(command.AssigneeIds.Distinct().Select(x => new UserId(x)));
             }
+            catch (ArgumentException ex) { return Result<BacklogTask>.Fail(ex.Message, ErrorType.Validation); }
+            var item = await todoItemRepository.GetByBacklogIdAsync(backlogTaskId, token);
+            if (item is not null)
+            {
+                item.SyncFromBacklog(task);
+                await todoItemRepository.UpdateAsync(item, token);
+            }
+            var updated = await backlogRepository.UpdateAsync(task, token);
+            if (updated is null) return Result<BacklogTask>.NotFound("Backlog task not found.");
+            await NotifyAssignedAsync(task.Assignees.Select(x => x.Id).Where(x => !previous.Contains(x) && x != userId).ToArray(), updated, token);
+            return Result<BacklogTask>.Ok(updated);
+        }, ct);
+    }
 
-            var updated = await backlogRepository.UpdateAsync(backlogTask, ct);
-
-            await NotifyAssignedAsync(newlyAssigned, updated!, ct);
-
-            await unitOfWork.CommitAsync(ct);
-
-            return Result<BacklogTask>.Ok(updated!);
-        }
-        catch
+    public async Task<Result<TodoItem>> MoveToWeekAsync(Guid userId, Guid backlogTaskId, Guid targetColumnId, CancellationToken ct = default)
+    {
+        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
+        return await unitOfWork.ExecuteAsync(async token =>
         {
-            await unitOfWork.RollbackAsync(ct);
-            throw;
-        }
+            await todoItemRepository.LockTeamAsync(teamId, token);
+            var task = await backlogRepository.GetAsync(backlogTaskId, token);
+            if (task is null) return Result<TodoItem>.NotFound("Backlog task not found.");
+            if (task.TeamId.Id != teamId) return Result<TodoItem>.Forbidden("Access denied.");
+            if (task.IsArchived || task.IsCompleted) return Result<TodoItem>.Conflict("Only an active, unfinished task can be added to the board.");
+            var target = await columnRepository.GetAsync(targetColumnId, token);
+            if (target is null) return Result<TodoItem>.NotFound("Target column not found.");
+            if (target.TeamId is not null && target.TeamId.Id != teamId) return Result<TodoItem>.Forbidden("The column belongs to another team.");
+            if (await todoItemRepository.GetByBacklogIdAsync(backlogTaskId, token) is not null)
+                return Result<TodoItem>.Conflict("The task is already on the board.");
+            var maxSort = await todoItemRepository.GetMaxSortOrderAsync(teamId, targetColumnId, token);
+            var item = TodoItem.Create(task.Title, task.Priority, new(userId), new(teamId), new(targetColumnId), maxSort + 1,
+                task.DueDate, task.ProgressPct, task.Id, assignees: task.Assignees);
+            item.SetStatus(target.Status);
+            var created = await todoItemRepository.CreateAsync(item, token);
+            task.SetInWeek(true);
+            task.SetCompleted(target.Status == TodoItemStatus.Done);
+            await backlogRepository.UpdateAsync(task, token);
+            var current = await weekRepository.GetCurrentAsync(teamId, token);
+            if (current is null)
+            {
+                var now = DateTime.UtcNow.Date;
+                var monday = now.AddDays(-((7 + (int)now.DayOfWeek - (int)DayOfWeek.Monday) % 7));
+                current = Week.Create(new(userId), new(teamId), monday, monday.AddDays(6));
+                current.AddTask(task.Id);
+                await weekRepository.CreateAsync(current, token);
+            }
+            else
+            {
+                current.AddTask(task.Id);
+                await weekRepository.UpdateAsync(current, token);
+            }
+            return Result<TodoItem>.Ok(created);
+        }, ct);
+    }
+
+    public async Task<Result> RemoveFromWeekAsync(Guid userId, Guid backlogTaskId, CancellationToken ct = default)
+    {
+        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            await todoItemRepository.LockTeamAsync(teamId, token);
+            var task = await backlogRepository.GetAsync(backlogTaskId, token);
+            if (task is null) return Result.NotFound("Backlog task not found.");
+            if (task.TeamId.Id != teamId) return Result.Forbidden("Access denied.");
+            if (task.IsArchived) return Result.Conflict("An archived task cannot be changed.");
+            var item = await todoItemRepository.GetByBacklogIdAsync(backlogTaskId, token);
+            if (item is not null) return await board.DeleteAsync(userId, item.Id.Id, token);
+            // Repair an old dangling InWeek flag even when there is no card left to delete.
+            task.SetInWeek(false);
+            await backlogRepository.UpdateAsync(task, token);
+            var week = await weekRepository.GetCurrentAsync(teamId, token);
+            if (week is not null) { week.RemoveTask(task.Id); await weekRepository.UpdateAsync(week, token); }
+            return Result.Ok();
+        }, ct);
+    }
+
+    public async Task<Result> SetDoneAsync(Guid userId, Guid backlogTaskId, bool done, CancellationToken ct = default)
+    {
+        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            await todoItemRepository.LockTeamAsync(teamId, token);
+            var task = await backlogRepository.GetAsync(backlogTaskId, token);
+            if (task is null) return Result.NotFound("Backlog task not found.");
+            if (task.TeamId.Id != teamId) return Result.Forbidden("Access denied.");
+            if (task.IsArchived) return Result.Conflict("An archived task cannot be changed.");
+            var item = await todoItemRepository.GetByBacklogIdAsync(backlogTaskId, token);
+            if (item is not null)
+            {
+                var current = await columnRepository.GetAsync(item.ColumnId.Id, token);
+                if (current is null) return Result.Conflict("The task column is unavailable.");
+                if ((current.Status == TodoItemStatus.Done) != done)
+                {
+                    var target = (await columnRepository.GetAllWithItemsAsync(teamId, token))
+                        .FirstOrDefault(x => x.TeamId is null && x.Status == (done ? TodoItemStatus.Done : TodoItemStatus.Todo));
+                    if (target is null) return Result.Conflict("The default task column is unavailable.");
+                    return await board.MoveToAsync(userId, item.Id.Id, target.Id.Id, token);
+                }
+            }
+            task.SetCompleted(done);
+            await backlogRepository.UpdateAsync(task, token);
+            return Result.Ok();
+        }, ct);
+    }
+
+    public async Task<Result<TimeEntry>> AddTimeEntryAsync(Guid userId, Guid backlogTaskId, int minutes, string? description, CancellationToken ct = default)
+    {
+        if (minutes <= 0) return Result<TimeEntry>.Fail("Time spent must be a positive number of minutes.", ErrorType.Validation);
+        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            await todoItemRepository.LockTeamAsync(teamId, token);
+            var task = await backlogRepository.GetAsync(backlogTaskId, token);
+            if (task is null) return Result<TimeEntry>.NotFound("Backlog task not found.");
+            if (task.TeamId.Id != teamId) return Result<TimeEntry>.Forbidden("Access denied.");
+            if (task.IsArchived) return Result<TimeEntry>.Conflict("Time entries of an archived task cannot be changed.");
+            var entry = TimeEntry.Create(new(backlogTaskId), new(userId), minutes, description);
+            return Result<TimeEntry>.Ok(await backlogRepository.AddTimeEntryAsync(entry, token));
+        }, ct);
+    }
+
+    public async Task<Result> DeleteTimeEntryAsync(Guid userId, Guid backlogTaskId, Guid entryId, CancellationToken ct = default)
+    {
+        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            await todoItemRepository.LockTeamAsync(teamId, token);
+            var task = await backlogRepository.GetAsync(backlogTaskId, token);
+            if (task is null) return Result.NotFound("Backlog task not found.");
+            if (task.TeamId.Id != teamId) return Result.Forbidden("Access denied.");
+            if (task.IsArchived) return Result.Conflict("Time entries of an archived task cannot be changed.");
+            return await backlogRepository.DeleteTimeEntryAsync(entryId, backlogTaskId, token)
+                ? Result.Ok() : Result.NotFound("Time entry not found.");
+        }, ct);
     }
 
     private async Task NotifyAssignedAsync(IReadOnlyCollection<Guid> recipients, BacklogTask task, CancellationToken ct)
@@ -170,148 +244,4 @@ public class BacklogTaskService(
         return rest == 0 ? $"{hours} ч" : $"{hours} ч {rest} мин";
     }
 
-    public async Task<Result<TodoItem>> MoveToWeekAsync(Guid userId, Guid backlogTaskId, Guid targetColumnId, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var backlogTask = await backlogRepository.GetAsync(backlogTaskId, ct);
-        if (backlogTask is null)
-            return Result<TodoItem>.NotFound("Backlog task not found.");
-
-        if (backlogTask.TeamId.Id != teamId)
-            return Result<TodoItem>.Forbidden("Access denied.");
-
-        var column = await columnRepository.GetAsync(targetColumnId, ct);
-        if (column is null)
-            return Result<TodoItem>.NotFound("Target column not found.");
-
-        var maxSort = await todoItemRepository.GetMaxSortOrderAsync(targetColumnId, ct);
-
-        var todoItem = TodoItem.Create(
-            title: backlogTask.Title,
-            priority: backlogTask.Priority,
-            creatorId: new UserId(userId),
-            teamId: new TeamId(teamId),
-            columnId: new ColumnId(targetColumnId),
-            sortOrder: maxSort + 1,
-            deadlineUtc: backlogTask.DueDate,
-            progressPct: backlogTask.TrackProgress ? 0 : null,
-            backlogId: backlogTask.Id,
-            assignees: backlogTask.Assignees);
-
-        await unitOfWork.BeginTransactionAsync(ct);
-        try
-        {
-            var created = await todoItemRepository.CreateAsync(todoItem, ct);
-
-            backlogTask.SetInWeek(true);
-            await backlogRepository.UpdateAsync(backlogTask, ct);
-
-            var currentWeek = await weekRepository.GetCurrentAsync(teamId, ct);
-            if (currentWeek is not null)
-            {
-                currentWeek.AddTask(backlogTask.Id);
-                await weekRepository.UpdateAsync(currentWeek, ct);
-            }
-
-            await unitOfWork.CommitAsync(ct);
-
-            return Result<TodoItem>.Ok(created);
-        }
-        catch
-        {
-            await unitOfWork.RollbackAsync(ct);
-            throw;
-        }
-    }
-
-    public async Task<Result> RemoveFromWeekAsync(Guid userId, Guid backlogTaskId, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var backlogTask = await backlogRepository.GetAsync(backlogTaskId, ct);
-        if (backlogTask is null)
-            return Result.NotFound("Backlog task not found.");
-
-        if (backlogTask.TeamId.Id != teamId)
-            return Result.Forbidden("Access denied.");
-
-        await unitOfWork.BeginTransactionAsync(ct);
-        try
-        {
-            var todoItem = await todoItemRepository.GetByBacklogIdAsync(backlogTaskId, ct);
-            if (todoItem is not null)
-                await todoItemRepository.DeleteAsync(todoItem.Id.Id, ct);
-
-            backlogTask.SetInWeek(false);
-            await backlogRepository.UpdateAsync(backlogTask, ct);
-
-            var currentWeek = await weekRepository.GetCurrentAsync(teamId, ct);
-            if (currentWeek is not null)
-            {
-                currentWeek.RemoveTask(backlogTask.Id);
-                await weekRepository.UpdateAsync(currentWeek, ct);
-            }
-
-            await unitOfWork.CommitAsync(ct);
-
-            return Result.Ok();
-        }
-        catch
-        {
-            await unitOfWork.RollbackAsync(ct);
-            throw;
-        }
-    }
-
-    public async Task<Result> SetDoneAsync(Guid userId, Guid backlogTaskId, bool done, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var backlogTask = await backlogRepository.GetAsync(backlogTaskId, ct);
-        if (backlogTask is null)
-            return Result.NotFound("Backlog task not found.");
-
-        if (backlogTask.TeamId.Id != teamId)
-            return Result.Forbidden("Access denied.");
-
-        backlogTask.SetCompleted(done);
-        await backlogRepository.UpdateAsync(backlogTask, ct);
-
-        return Result.Ok();
-    }
-
-    public async Task<Result<TimeEntry>> AddTimeEntryAsync(Guid userId, Guid backlogTaskId, int minutes, string? description, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var backlogTask = await backlogRepository.GetAsync(backlogTaskId, ct);
-        if (backlogTask is null)
-            return Result<TimeEntry>.NotFound("Backlog task not found.");
-
-        if (backlogTask.TeamId.Id != teamId)
-            return Result<TimeEntry>.Forbidden("Access denied.");
-
-        var entry = TimeEntry.Create(
-            backlogTaskId: new BacklogTaskId(backlogTaskId),
-            userId: new UserId(userId),
-            minutes: minutes,
-            description: description);
-
-        var created = await backlogRepository.AddTimeEntryAsync(entry, ct);
-        return Result<TimeEntry>.Ok(created);
-    }
-
-    public async Task<Result> DeleteTimeEntryAsync(Guid userId, Guid backlogTaskId, Guid entryId, CancellationToken ct = default)
-    {
-        var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
-        var backlogTask = await backlogRepository.GetAsync(backlogTaskId, ct);
-        if (backlogTask is null)
-            return Result.NotFound("Backlog task not found.");
-
-        if (backlogTask.TeamId.Id != teamId)
-            return Result.Forbidden("Access denied.");
-
-        var deleted = await backlogRepository.DeleteTimeEntryAsync(entryId, backlogTaskId, ct);
-        if (!deleted)
-            return Result.NotFound("Time entry not found.");
-
-        return Result.Ok();
-    }
 }

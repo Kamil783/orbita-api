@@ -1,4 +1,4 @@
-﻿namespace Orbita.Contracts.ApiDto.Tasks.Requests;
+namespace Orbita.Contracts.ApiDto.Tasks.Requests;
 
 public sealed class CreateBacklogTaskRequest
 {
@@ -8,5 +8,6 @@ public sealed class CreateBacklogTaskRequest
     public int? EstimateMinutes { get; set; }
     public Guid[] Assignee { get; set; } = [];
     public string? Description { get; set; }
+    public bool IsRoutine { get; init; }
     public int? ProgressPct { get; set; }
 }

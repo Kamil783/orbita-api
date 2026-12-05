@@ -11,20 +11,18 @@ public class RecurringTask
     public string? Description { get; private set; }
     public int DayOfMonth { get; private set; }
     public bool IsCompleted { get; private set; }
+    /// <summary>Дата актуализации месячного цикла: создание, сброс или подтверждение выполнения.</summary>
     public DateTime? LastResetAt { get; private set; }
-    /// <summary>Когда было отправлено последнее уведомление о просрочке. Используется, чтобы слать не чаще одного раза в сутки.</summary>
+    /// <summary>
+    /// Когда было отправлено последнее уведомление о просрочке. Используется, чтобы слать не чаще одного раза в сутки.
+    /// </summary>
     public DateTime? LastOverdueNotifiedAt { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
     private RecurringTask() { }
 
-    public static RecurringTask Create(
-        UserId creatorId,
-        TeamId teamId,
-        string title,
-        string? description,
-        int dayOfMonth)
+    public static RecurringTask Create(UserId creatorId, TeamId teamId, string title, string? description, int dayOfMonth)
     {
         ValidateTitle(title);
         ValidateDayOfMonth(dayOfMonth);
@@ -39,7 +37,7 @@ public class RecurringTask
             Description = NormalizeDescription(description),
             DayOfMonth = dayOfMonth,
             IsCompleted = false,
-            LastResetAt = null,
+            LastResetAt = now,
             LastOverdueNotifiedAt = null,
             CreatedAt = now,
             UpdatedAt = now
@@ -75,12 +73,7 @@ public class RecurringTask
         };
     }
 
-    public void Update(
-        string? title,
-        string? description,
-        bool clearDescription,
-        int? dayOfMonth,
-        bool? isCompleted)
+    public void Update(string? title, string? description, bool clearDescription, int? dayOfMonth, bool? isCompleted)
     {
         if (title is not null)
         {
@@ -99,10 +92,15 @@ public class RecurringTask
             DayOfMonth = dayOfMonth.Value;
         }
 
+        var now = DateTime.UtcNow;
         if (isCompleted.HasValue)
+        {
             IsCompleted = isCompleted.Value;
+            if (isCompleted.Value)
+                LastResetAt = now;
+        }
 
-        UpdatedAt = DateTime.UtcNow;
+        UpdatedAt = now;
     }
 
     public void MarkReset(DateTime utcNow)
@@ -117,9 +115,11 @@ public class RecurringTask
         LastOverdueNotifiedAt = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
     }
 
-    /// <summary>День месяца, в который задача считается «просроченной, если ещё не выполнена».
-    /// Если <see cref="DayOfMonth"/> больше количества дней в месяце <paramref name="reference"/> —
-    /// клампим до последнего дня (например, 31 в феврале → 28/29).</summary>
+    /// <summary>
+    /// День месяца, в который задача считается «просроченной, если ещё не выполнена».
+    /// Если <see cref="DayOfMonth"/> больше количества дней в месяце <paramref name="reference"/> -
+    /// клампим до последнего дня (например, 31 в феврале → 28/29).
+    /// </summary>
     public int EffectiveDueDay(DateTime reference)
     {
         var daysInMonth = DateTime.DaysInMonth(reference.Year, reference.Month);
@@ -128,6 +128,13 @@ public class RecurringTask
 
     public bool IsOverdueOn(DateTime utcNow) =>
         !IsCompleted && utcNow.Day > EffectiveDueDay(utcNow);
+
+    /// <summary>Напоминаем в день срока и после него, включая последнее число короткого месяца.</summary>
+    public bool IsDueForReminderOn(DateTime utcNow) =>
+        !IsCompleted && utcNow.Day >= EffectiveDueDay(utcNow);
+
+    public bool WasNotifiedOn(DateTime utcNow) =>
+        LastOverdueNotifiedAt.HasValue && LastOverdueNotifiedAt.Value.Date >= utcNow.Date;
 
     private static void ValidateTitle(string title)
     {
