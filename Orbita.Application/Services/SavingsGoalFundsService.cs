@@ -1,4 +1,4 @@
-using Orbita.Application.Abstractions;
+﻿using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
@@ -56,6 +56,11 @@ public sealed class SavingsGoalFundsService(
 
         return await unitOfWork.ExecuteAsync(async token =>
         {
+            // A request may have read the goal just before another request closed it.
+            // Take the same lock as closure before inserting either transfer leg.
+            var currentGoal = await goals.GetForUpdateAsync(goal.Id.Id, token);
+            if (currentGoal is null || currentGoal.AccountId != goal.AccountId)
+                return Result<SavingsGoal>.Conflict("The savings goal was closed or changed. Reload the page.");
             await transactions.CreateAsync(transfer.Outgoing, token);
             await transactions.CreateAsync(transfer.Incoming, token);
             foreach (var leg in new[] { transfer.Outgoing, transfer.Incoming }.OrderBy(t => t.AccountId!.Id))
