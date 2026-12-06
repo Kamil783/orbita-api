@@ -1,4 +1,4 @@
-using Orbita.Application.Abstractions;
+﻿using Orbita.Application.Abstractions;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Application.Abstractions.Services;
 using Orbita.Application.Models.Results;
@@ -19,6 +19,7 @@ public class FinanceService(
     IShoppingListRepository shoppingListRepository,
     IShoppingListPaymentService shoppingListPaymentService,
     IAccountRepository accountRepository,
+    IAccountTransactionRepository accountTransactionRepository,
     IAccountService accountService,
     IFinanceAccountProvider financeAccounts,
     IRecurringPaymentRepository recurringPaymentRepository,
@@ -205,23 +206,40 @@ public class FinanceService(
     {
         var teamId = await teamProvider.GetTeamIdAsync(userId, ct);
 
-        var goal = await savingsGoalRepository.GetAsync(goalId, ct);
-        if (goal is null)
-            return Result.NotFound("Savings goal not found.");
+        return await unitOfWork.ExecuteAsync(async token =>
+        {
+            var goal = await savingsGoalRepository.GetForUpdateAsync(goalId, token);
+            if (goal is null) return Result.NotFound("Savings goal not found.");
+            if (goal.TeamId.Id != teamId) return Result.Forbidden("Access denied.");
 
-        if (goal.TeamId.Id != teamId)
-            return Result.Forbidden("Access denied.");
+            Account? account = null;
+            if (goal.AccountId is not null)
+            {
+                account = await accountRepository.GetAsync(goal.AccountId.Id, token);
+                if (account is null || account.TeamId.Id != teamId)
+                    return Result.Conflict("The savings account is missing. Reload the page.");
+                if (account.Scope == AccountScope.Personal && account.OwnerUserId?.Id != userId)
+                    return Result.Forbidden("Only the owner can close this personal savings goal.");
+            }
+            if (goal.Current != 0 || account?.Balance is not (null or 0m))
+                return Result.Conflict("Withdraw all saved funds before closing the goal.");
+            if (!await savingsGoalRepository.DeleteAsync(goalId, token))
+                return Result.Conflict("The savings goal changed. Reload the page and try again.");
 
-        if (goal.AccountId is not null)
-            return Result.Conflict("An account-backed savings goal cannot be deleted; preserve its history.");
-        if (goal.Current != 0)
-            return Result.Conflict("Withdraw the saved funds before deleting the goal.");
-
-        if (!await savingsGoalRepository.DeleteAsync(goalId, ct))
-            return Result.Conflict("The savings goal changed; withdraw its funds before deletion.");
-
-        await unitOfWork.SaveChangesAsync(ct);
-        return Result.Ok();
+            if (account is not null)
+            {
+                if (await accountTransactionRepository.HasTransactionsAsync(account.Id.Id, token))
+                {
+                    // Keep the complete transfer history, but remove the account from active lists.
+                    account.SetArchived(true);
+                    if (await accountRepository.UpdateAsync(account, false, false, true, token) is null)
+                        return Result.Conflict("The savings account is still in use and cannot be closed.");
+                }
+                else if (!await accountRepository.DeleteAsync(account.Id.Id, token))
+                    return Result.Conflict("The savings account changed or is still in use. Reload the page and try again.");
+            }
+            return Result.Ok();
+        }, ct);
     }
 
     public async Task<Result<SpendingLimit>> GetSpendingLimitsAsync(Guid userId, CancellationToken ct = default)

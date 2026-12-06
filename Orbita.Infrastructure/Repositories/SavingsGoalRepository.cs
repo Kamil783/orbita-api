@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Orbita.Application.Abstractions.Repositories;
 using Orbita.Domain.Entities;
 using Orbita.Infrastructure.Extensions;
@@ -26,6 +26,17 @@ public class SavingsGoalRepository(OrbitaDbContext db) : ISavingsGoalRepository
         // AsNoTracking: суммы меняются атомарными UPDATE в обход трекера.
         var entity = await db.SavingsGoals.AsNoTracking().Include(x => x.Account).FirstOrDefaultAsync(x => x.Id == id, ct);
         return entity?.ToDomain();
+    }
+
+    public async Task<SavingsGoal?> GetForUpdateAsync(Guid id, CancellationToken ct = default)
+    {
+        if (db.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Locking a savings goal requires a transaction.");
+        await db.FlushBeforeSetBasedAsync(ct);
+        // Lock only the goal row; its optional account is loaded by the separate read below.
+        var locked = await db.SavingsGoals.FromSqlInterpolated($"SELECT * FROM \"SavingsGoals\" WHERE \"Id\" = {id} FOR UPDATE")
+            .AsNoTracking().FirstOrDefaultAsync(ct);
+        return locked is null ? null : await GetAsync(id, ct);
     }
 
     public async Task<SavingsGoal> CreateAsync(SavingsGoal goal, CancellationToken ct = default)
@@ -69,10 +80,12 @@ public class SavingsGoalRepository(OrbitaDbContext db) : ISavingsGoalRepository
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
     {
+        if (db.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Savings goal deletion requires a transaction.");
         await db.FlushBeforeSetBasedAsync(ct);
-        // Protect against a concurrent top-up between the service read and deletion.
+        // The caller holds the goal lock until its backing account is deleted or archived.
         var affected = await db.SavingsGoals
-            .Where(x => x.Id == id && x.AccountId == null && x.Current == 0)
+            .Where(x => x.Id == id && (x.AccountId == null ? x.Current == 0 : x.Account!.Balance == 0m))
             .ExecuteDeleteAsync(ct);
         if (affected > 0)
             db.DetachTracked<Orbita.Infrastructure.Entities.SavingsGoalEntity>(x => x.Id == id);

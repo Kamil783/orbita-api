@@ -1,4 +1,4 @@
-using Orbita.Domain.Entities;
+﻿using Orbita.Domain.Entities;
 
 namespace Orbita.Application.Abstractions.Repositories;
 
@@ -6,6 +6,8 @@ public interface ISavingsGoalRepository
 {
     Task<bool> IsLinkedAccountAsync(Guid accountId, CancellationToken ct = default);
     Task<SavingsGoal?> GetAsync(Guid id, CancellationToken ct = default);
+    /// <summary>Serializes fund movements and closure of a goal within the caller's transaction.</summary>
+    Task<SavingsGoal?> GetForUpdateAsync(Guid id, CancellationToken ct = default);
     Task<List<SavingsGoal>> GetByTeamAsync(Guid teamId, CancellationToken ct = default);
     Task<SavingsGoal> CreateAsync(SavingsGoal goal, CancellationToken ct = default);
 
