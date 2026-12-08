@@ -546,47 +546,64 @@ namespace Orbita.Infrastructure.Persistence.Migrations
                     b.Property<int>("Color")
                         .HasColumnType("integer");
 
-                    b.Property<DateTime>("Date")
+                    b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<DateTime?>("EndDate")
+                    b.Property<Guid>("CreatorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("EndsAtUtc")
                         .HasColumnType("timestamp with time zone");
-
-                    b.Property<TimeSpan>("EndTime")
-                        .HasColumnType("interval");
-
-                    b.Property<string>("GoogleEventId")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
 
                     b.Property<string>("Location")
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
-                    b.Property<TimeSpan>("StartTime")
-                        .HasColumnType("interval");
+                    b.Property<DateTime>("StartsAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid?>("TaskId")
+                    b.Property<Guid>("TeamId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<int>("Type")
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(1L);
+
+                    b.Property<int>("Visibility")
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Date");
+                    b.HasIndex("CreatorId");
 
-                    b.HasIndex("TaskId")
-                        .IsUnique();
+                    b.HasIndex("TeamId", "StartsAtUtc");
 
-                    b.HasIndex("Type");
+                    b.ToTable("CalendarEvents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CalendarEvents_Audit", "\"UpdatedAtUtc\" >= \"CreatedAtUtc\"");
 
-                    b.ToTable("CalendarEvents");
+                            t.HasCheckConstraint("CK_CalendarEvents_Color", "\"Color\" IN (0, 1, 2, 3, 4)");
+
+                            t.HasCheckConstraint("CK_CalendarEvents_Interval", "\"EndsAtUtc\" > \"StartsAtUtc\"");
+
+                            t.HasCheckConstraint("CK_CalendarEvents_Version", "\"Version\" > 0");
+
+                            t.HasCheckConstraint("CK_CalendarEvents_Visibility", "\"Visibility\" IN (1, 2)");
+                        });
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.ColumnEntity", b =>
@@ -1609,12 +1626,17 @@ namespace Orbita.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.CalendarEventEntity", b =>
                 {
-                    b.HasOne("Orbita.Infrastructure.Entities.TodoItemEntity", "Task")
-                        .WithOne("CalendarEvent")
-                        .HasForeignKey("Orbita.Infrastructure.Entities.CalendarEventEntity", "TaskId")
-                        .OnDelete(DeleteBehavior.SetNull);
+                    b.HasOne("Orbita.Infrastructure.Entities.UserEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CreatorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
 
-                    b.Navigation("Task");
+                    b.HasOne("Orbita.Infrastructure.Entities.TeamEntity", null)
+                        .WithMany()
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.FinanceAccountSourceEntity", b =>
@@ -1853,8 +1875,6 @@ namespace Orbita.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Orbita.Infrastructure.Entities.TodoItemEntity", b =>
                 {
                     b.Navigation("Assignees");
-
-                    b.Navigation("CalendarEvent");
                 });
 
             modelBuilder.Entity("Orbita.Infrastructure.Entities.UserEntity", b =>

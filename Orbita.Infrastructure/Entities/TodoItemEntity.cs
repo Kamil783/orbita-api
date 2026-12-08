@@ -27,5 +27,4 @@ public class TodoItemEntity
     public int SortOrder { get; set; }
 
     public ICollection<TodoItemAssigneeEntity> Assignees { get; set; } = [];
-    public CalendarEventEntity? CalendarEvent { get; set; }
 }
